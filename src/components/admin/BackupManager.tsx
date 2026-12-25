@@ -294,7 +294,7 @@ Selecionar .zip
                   </button>
                   <button
                     onClick={handleApplyImport}
-                    disabled={true}
+                    disabled={importing || !selectedFile || !preview}
                     className="bg-amber-600 hover:bg-amber-700 disabled:bg-slate-300 text-white font-bold px-6 py-2.5 rounded-md flex items-center gap-2"
                   >
                     {importing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" aria-hidden="true" />}
