@@ -79,7 +79,7 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 
 - O `database_id` do Wrangler é intencionalmente um placeholder e precisa ser substituído pelo ID real do D1 antes de qualquer deploy.
 - O arquivo `bun.lock` ainda precisa ser regenerado com Bun após a troca de dependências.
-- O workflow de validação de build está ativo; o build Astro do HEAD `77647857ed88a3c07dd0e066b0c9d1455843afee` passou no GitHub Actions (run `51859689525`).
+- O workflow de validação de build está ativo; os resultados devem ser conferidos no GitHub Actions para cada novo HEAD antes de merge.
 - As definições de sequências e alguns dados de remetente ainda são importados dos JSON versionados no build; a migração dessas configurações para D1 é uma etapa futura.
 - O agendamento Cron Trigger ainda precisa ser configurado na infraestrutura Cloudflare.
 - Outros módulos e plugins ainda contêm dependências de filesystem/Vercel e precisam ser migrados para D1/R2. O editor de artigos, autores e categorias já não dependem de GitHub Contents API para persistência. O painel Search Console foi atualizado para usar D1 + Secret Cloudflare; a assinatura JWT foi migrada para Web Crypto.
