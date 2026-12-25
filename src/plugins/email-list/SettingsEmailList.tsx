@@ -12,10 +12,7 @@ import {
     Save, Loader2, AlertCircle, CheckCircle,
     Mail, Clock, ArrowDown, ToggleLeft, ToggleRight, PanelRight, FileText
 } from 'lucide-react';
-import { githubApi } from '../../lib/adminApi';
 import { triggerToast } from '../../components/admin/CmsToaster';
-
-const CONFIG_PATH = 'src/data/pluginsConfig.json';
 
 export default function SettingsEmailList() {
     const [brevoListId, setBrevoListId] = useState('');
@@ -34,7 +31,6 @@ export default function SettingsEmailList() {
     const [inlineSubheadline, setInlineSubheadline] = useState('Receba artigos como este direto no seu e-mail.');
     const [inlinePosition, setInlinePosition] = useState(3);
 
-    const [fileSha, setFileSha] = useState('');
     const [fullConfig, setFullConfig] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
