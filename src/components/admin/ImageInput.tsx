@@ -1,6 +1,5 @@
 import React, { useState, useRef } from 'react';
 import { Upload, Link2, AlertCircle, X, Image as ImageIcon, Loader2 } from 'lucide-react';
-import { githubApi } from '../../lib/adminApi';
 import { triggerToast } from './CmsToaster';
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
@@ -58,17 +57,14 @@ export default function ImageInput({
     triggerToast('Enviando imagem...', 'progress', 30);
 
     try {
-      const base64 = await fileToBase64(file);
-      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
-      const slugPart = fileSlug || 'image';
-      const ghPath = `public/uploads/${folder}/${Date.now()}-${slugPart}.${ext}`;
-      await githubApi('write', ghPath, {
-        content: base64,
-        isBase64: true,
-        message: `Upload imagem ${slugPart}`,
-      });
-      const publicUrl = ghPath.replace(/^public/, '');
-      onChange(publicUrl);
+      const form = new FormData();
+      form.append('file', file);
+      form.append('folder', folder);
+      form.append('label', fileSlug || 'image');
+      const response = await fetch('/api/admin/media/upload', { method: 'POST', credentials: 'include', body: form });
+      const data = await response.json();
+      if (!response.ok || !data.url) throw new Error(data.error || 'Falha ao enviar imagem para R2.');
+      onChange(data.url);
       setLocalPreview('');
       URL.revokeObjectURL(objectUrl);
       triggerToast('Imagem enviada!', 'success', 100);
@@ -207,11 +203,3 @@ export default function ImageInput({
   );
 }
 
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve((reader.result as string).split(',')[1]);
-    reader.onerror = err => reject(err);
-    reader.readAsDataURL(file);
-  });
-}
