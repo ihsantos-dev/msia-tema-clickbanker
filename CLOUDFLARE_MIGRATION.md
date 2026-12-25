@@ -7,7 +7,7 @@ Este repositório está sendo adaptado do Vercel para Cloudflare em etapas. A br
 - **Cloudflare Workers:** runtime SSR das páginas e APIs Astro.
 - **Workers AI:** geração de texto no Worker por meio do binding `AI`; o modelo padrão pode ser trocado pela variável `AI_TEXT_MODEL`.
 - **D1:** produtos, landing pages, cliques, leads, histórico de sequências, configurações operacionais, redirecionamentos e rate limits.
-- **R2:** imagens e arquivos enviados pelo painel.
+- **R2:** imagens e arquivos enviados pelo painel, com acesso público por `/media/*` e upload autenticado pelo painel.
 - **Secrets do Worker:** ADMIN_SECRET, BREVO_API_KEY, CRON_SECRET, credenciais OpenAI/Pexels, Google e chaves de afiliados. Nunca colocar esses valores em arquivos versionados.
 - **Cron Triggers:** execução das sequências de e-mail, com idempotência persistida em D1.
 - **GitHub:** código e conteúdo público versionado quando isso fizer sentido; nunca leads, histórico de envio ou segredos.
@@ -22,11 +22,11 @@ Workers AI tem uma franquia diária compartilhada de 10.000 Neurons; excedentes 
 
 ## Recursos D1
 
-A migração SQL inicial está em `migrations/0001_initial.sql`. Ela cria as tabelas e índices básicos para catálogo de produtos e páginas de venda; eventos de clique; inscritos e estado de consentimento; histórico idempotente de envios; configurações operacionais; redirecionamentos; e limitação persistente de inscrições.
+As migrações SQL estão em `migrations/`. `0001_initial.sql` cria as tabelas de produtos, páginas de venda, cliques, inscritos, histórico de e-mails, configurações, redirecionamentos e rate limits. `0002_blog_posts.sql` cria o CMS de artigos em D1, incluindo conteúdo HTML, metadados, estado de rascunho e índices para listagens públicas.
 
 ## Fluxos já conectados ao D1 nesta branch
 
-- Catálogo administrativo de produtos: leitura e gravação em D1.
+- Catálogo administrativo de produtos: leitura e gravação em D1.\n- CMS de artigos: listagem, criação, edição, renomeação e exclusão por APIs autenticadas usando D1. O editor salva o conteúdo e metadados em `blog_posts`; artigos publicados no D1 são lidos pelas páginas públicas de artigo, home, arquivo e categorias.\n- Upload de capa e imagens inline: envio autenticado para o bucket R2 `clickbanker-uploads`; arquivos são servidos em `/media/*` com cache imutável e validação de tipo/tamanho.
 - Redirecionamento afiliado `/go/{slug}`: consulta produtos e registra cliques em D1.
 - Métricas administrativas de cliques: leitura em D1.
 - Inscrição pública `/api/subscribe`: grava inscritos em D1, aplica limite por IP com hash e tenta sincronizar com Brevo quando o Secret está disponível.
@@ -83,14 +83,14 @@ A renomeação de categorias ainda permanece pendente e continua dependente do m
 - O workflow `Validate Cloudflare build` foi adicionado para executar `npm install` e `npm run build` em pushes da branch e pull requests para `main`; confirmar o primeiro resultado do GitHub Actions antes de considerar a validação concluída.
 - A geração de imagens não está habilitada nesta etapa.
 - Nenhuma migração de dados pessoais legados foi executada.
-- Este PR não é deployável nem deve ser publicado.
+- Este PR não é deployável nem deve ser publicado até concluir a importação/reconciliação dos artigos legados, aplicar as migrações e validar D1/R2/Workers AI no Worker real.
 
 ## Provisionamento (somente após concluir a migração)
 
 1. Criar o banco D1 `clickbanker-db` na conta Cloudflare.
-2. Criar o bucket R2 `clickbanker-uploads`.
+2. Criar o bucket R2 `clickbanker-uploads` (binding `MEDIA`, já declarado em `wrangler.jsonc`).
 3. Preencher os identificadores reais no arquivo de configuração do Worker.
-4. Aplicar as migrações com `wrangler d1 migrations apply clickbanker-db --remote`.
+4. Aplicar as migrações com `wrangler d1 migrations apply clickbanker-db --remote` (inclui `0002_blog_posts.sql`).
 5. Configurar os Secrets e variáveis descritos acima.
 6. Configurar Cron Trigger e permissões de R2.
 7. Executar os testes de build, rotas públicas, autenticação, newsletter, tracking e painel antes de autorizar deploy.
