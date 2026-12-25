@@ -382,7 +382,7 @@ export default function AIPostGenerator({ authors, categories }: Props) {
                                     const selectedCategory = categories.find(item => item.slug === category);
                                     sessionStorage.setItem('clickbanker_ai_draft', JSON.stringify({
                                         title, slug,
-                                        author: selectedAuthor?.name || author,
+                                        author: selectedAuthor?.slug || author,
                                         category: selectedCategory?.name || category,
                                         content: generatedDraft,
                                     }));
