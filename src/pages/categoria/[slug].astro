@@ -14,7 +14,7 @@ import {
 export async function getStaticPaths() {
   const rawCats = readData('categories.json', []);
   const registered = normalizeCategories(rawCats);
-  const allPosts = await getCollection('blog');
+  const allPosts = await getCollection('blog', ({ data }) => data.draft !== true);
   const postCats = [...new Set(allPosts.map((p: any) => p.data.category).filter(Boolean))];
   const orphans = collectOrphanCategories(postCats, registered);
   const all: CategoryEntry[] = [...registered, ...orphans];
@@ -25,7 +25,7 @@ export async function getStaticPaths() {
 }
 
 const { entry } = Astro.props as { entry: CategoryEntry };
-const allPosts = await getCollection('blog');
+const allPosts = await getCollection('blog', ({ data }) => data.draft !== true);
 const posts = allPosts
   .filter((p: any) => categoryMatches(p.data.category, entry))
   .sort((a: any, b: any) => {
