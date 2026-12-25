@@ -400,7 +400,7 @@ export default function PostEditor({ filePath }: PostEditorProps) {
                     </button>
                     <button onClick={handleSave} disabled={saving} className="bg-primary hover:bg-primary disabled:opacity-50 text-white px-5 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-all shadow-sm shadow-primary/20">
                         {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                        {saving ? 'Salvando...' : <><Save className="w-4 h-4" /> {isEditing ? 'Salvar' : 'Publicar'}</>}
+                        {saving ? 'Salvando...' : <><Save className="w-4 h-4" /> {isEditing ? 'Salvar' : post.draft ? 'Salvar rascunho' : 'Publicar'}</>}
                     </button>
                 </div>
             </div>
