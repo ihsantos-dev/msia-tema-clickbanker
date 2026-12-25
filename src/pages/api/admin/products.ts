@@ -30,18 +30,20 @@ export const GET: APIRoute = async ({ locals }) => {
       'SELECT slug, data_json FROM products ORDER BY updated_at DESC'
     ).bind().all<{ slug: string; data_json: string }>();
 
-    // Importa o catálogo público legado uma única vez, quando a tabela está vazia.
-    if (!rows.results?.length) {
+    // Importa o catálogo JSON legado apenas uma vez, mesmo se o catálogo D1 ficar vazio depois.
+    const marker = await db.prepare("SELECT setting_json FROM app_settings WHERE setting_key='products_imported'").first();
+    if (!marker) {
       const seeds = Array.isArray(seedProducts) ? seedProducts as Product[] : [];
-      if (seeds.length) {
-        await db.batch(seeds.map((product) => db.prepare(
+      await db.batch([
+        ...seeds.filter((product) => product && typeof product.slug === 'string').map((product) => db.prepare(
           'INSERT OR IGNORE INTO products (slug, data_json, active) VALUES (?, ?, ?)'
         ).bind(
           product.slug,
           JSON.stringify(product),
           product.active === false ? 0 : 1,
-        )));
-      }
+        )),
+        db.prepare("INSERT INTO app_settings(setting_key,setting_json) VALUES('products_imported','true') ON CONFLICT(setting_key) DO NOTHING"),
+      ]);
       rows = await db.prepare(
         'SELECT slug, data_json FROM products ORDER BY updated_at DESC'
       ).bind().all<{ slug: string; data_json: string }>();
@@ -96,6 +98,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     // pode manter referências ao slug e a chave estrangeira deve continuar íntegra.
     const statements: D1PreparedStatement[] = [
       db.prepare('UPDATE products SET active = 0').bind(),
+      db.prepare("INSERT INTO app_settings(setting_key,setting_json) VALUES('products_imported','true') ON CONFLICT(setting_key) DO NOTHING"),
       ...products.map((product: Product) => db.prepare(
         "INSERT INTO products (slug, data_json, active, updated_at) VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(slug) DO UPDATE SET data_json = excluded.data_json, active = excluded.active, updated_at = excluded.updated_at"
       ).bind(
