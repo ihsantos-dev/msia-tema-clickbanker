@@ -45,6 +45,19 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
     if (!pathname.startsWith('/admin') && !pathname.startsWith('/api/admin')) return next();
 
+    // Bloqueia requisições de escrita cross-origin no painel/API administrativa.
+    // Browsers enviam Origin em POST/PUT/PATCH/DELETE; comparar com a origem
+    // calculada pelo próprio Worker evita confiar em Host/X-Forwarded-Host.
+    if (pathname.startsWith('/api/admin') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(context.request.method.toUpperCase())) {
+        const origin = context.request.headers.get('origin');
+        if (!origin || origin !== context.url.origin) {
+            return new Response(JSON.stringify({ error: 'Origem da requisição não autorizada.' }), {
+                status: 403,
+                headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
+            });
+        }
+    }
+
     if (!env.ADMIN_SECRET) {
         if (pathname === '/admin' || pathname.startsWith('/admin/')) {
             return new Response('Admin indisponível: configure o secret ADMIN_SECRET no Cloudflare Worker.', {
