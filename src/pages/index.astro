@@ -15,7 +15,7 @@ if (runtimeEnv.DB) {
     const result = await runtimeEnv.DB.prepare("SELECT slug,title,description,pub_date,hero_image,category,author FROM blog_posts WHERE draft=0 ORDER BY pub_date DESC LIMIT 500").all();
     storedPosts = (result.results || []).map((row: any) => ({
       slug: row.slug, id: row.slug,
-      data: { title: row.title, description: row.description, pubDate: row.pub_date, heroImage: row.hero_image, category: row.category, author: row.author },
+      data: { title: row.title, description: row.description, pubDate: new Date(row.pub_date), heroImage: row.hero_image, category: row.category, author: row.author },
     }));
   } catch { /* D1 migrations may not have been applied yet; keep legacy content available. */ }
 }
