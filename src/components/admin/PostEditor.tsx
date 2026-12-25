@@ -682,7 +682,7 @@ export default function PostEditor({ filePath }: PostEditorProps) {
                                 {authors.length > 0 ? (
                                     <select value={post.author} onChange={e => setPost(p => ({ ...p, author: e.target.value }))} className={inputClass}>
                                         <option value="">Selecionar autor...</option>
-                                        {authors.map(a => <option key={a.id} value={a.name}>{a.name}</option>)}
+                                        {authors.map(a => <option key={a.id || a.name} value={a.id || a.name}>{a.name}</option>)}
                                     </select>
                                 ) : (
                                     <input type="text" value={post.author} onChange={e => setPost(p => ({ ...p, author: e.target.value }))} className={inputClass} placeholder="Nome do autor" />
