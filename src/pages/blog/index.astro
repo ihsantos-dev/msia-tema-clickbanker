@@ -4,7 +4,7 @@ import PostCard from '../../components/ui/PostCard.astro';
 import { getCollection } from 'astro:content';
 import { CATEGORY_ORDER } from '../../lib/categoryColors';
 
-const allPosts = await getCollection('blog');
+const allPosts = await getCollection('blog', ({ data }) => data.draft !== true);
 
 function orderForCategory(cat: string | undefined) {
   if (!cat) return 999;
