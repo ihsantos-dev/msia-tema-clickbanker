@@ -42,8 +42,9 @@ export const GET: APIRoute = async ({ locals, url }) => {
         const object = await media.get(key);
         if (!object) continue;
         const bytes = await object.arrayBuffer();
+        if (bytes.byteLength > 8 * 1024 * 1024) return json({ error: 'Uma imagem referenciada excede 8 MB e não pode ser incluída no backup.' }, 413);
         imageBytes += bytes.byteLength;
-        if (imageBytes > 40 * 1024 * 1024) return json({ error: 'As imagens referenciadas excedem 40 MB; exporte um conjunto menor de artigos.' }, 413);
+        if (imageBytes > 30 * 1024 * 1024) return json({ error: 'As imagens referenciadas excedem 30 MB; exporte um conjunto menor de artigos.' }, 413);
         zip.file(`media/${key}`, bytes);
         imageCount++;
       }
