@@ -1,0 +1,69 @@
+import type { APIRoute } from 'astro';
+import legacyProducts from '../../../data/affiliateProducts.json';
+import { validateSession } from '../../../lib/auth';
+
+export const prerender = false;
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+});
+async function authorized(request: Request, env: any) {
+  const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
+    .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
+  return validateSession(cookie, env.ADMIN_SECRET);
+}
+type Product = { slug: string; enabled?: boolean; [key: string]: unknown };
+function validProduct(value: any): value is Product {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      typeof value.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.slug)) return false;
+  for (const key of ['title', 'description', 'buttonText', 'badge', 'price', 'originalPrice']) {
+    if (value[key] !== undefined && (typeof value[key] !== 'string' || value[key].length > 5000)) return false;
+  }
+  for (const key of ['amazonUrl', 'image']) {
+    if (value[key]) {
+      try { const u = new URL(value[key]); if (u.protocol !== 'https:' || u.username || u.password) return false; }
+      catch { return false; }
+    }
+  }
+  if (value.extraLinks !== undefined && (!Array.isArray(value.extraLinks) || value.extraLinks.length > 20 ||
+      !value.extraLinks.every((x: any) => x && typeof x.label === 'string' && x.label.length <= 100 &&
+        typeof x.url === 'string' && /^https:\/\//i.test(x.url)))) return false;
+  return true;
+}
+export const GET: APIRoute = async ({ request, locals }) => {
+  const env = (locals as any).runtime?.env ?? {};
+  if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
+  if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
+  try {
+    let rows = await env.DB.prepare('SELECT data_json FROM affiliate_products ORDER BY updated_at DESC').all();
+    if (!rows.results?.length && Array.isArray(legacyProducts) && legacyProducts.length) {
+      await env.DB.batch((legacyProducts as Product[]).filter(validProduct).map(p =>
+        env.DB.prepare('INSERT OR IGNORE INTO affiliate_products(slug,data_json,enabled) VALUES(?,?,?)')
+          .bind(p.slug, JSON.stringify(p), p.enabled === false ? 0 : 1)));
+      rows = await env.DB.prepare('SELECT data_json FROM affiliate_products ORDER BY updated_at DESC').all();
+    }
+    const products = (rows.results ?? []).flatMap((r: any) => {
+      try { const p = JSON.parse(r.data_json); return validProduct(p) ? [p] : []; } catch { return []; }
+    });
+    return json({ products });
+  } catch { return json({ error: 'Não foi possível carregar os produtos afiliados.' }, 500); }
+};
+export const PUT: APIRoute = async ({ request, locals }) => {
+  const env = (locals as any).runtime?.env ?? {};
+  if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
+  if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
+  try {
+    const body = await request.json().catch(() => null) as any;
+    if (!Array.isArray(body?.products) || body.products.length > 1000 ||
+        !body.products.every(validProduct) ||
+        new Set(body.products.map((p: Product) => p.slug)).size !== body.products.length) {
+      return json({ error: 'Lista de produtos inválida.' }, 400);
+    }
+    await env.DB.batch([
+      env.DB.prepare('UPDATE affiliate_products SET enabled=0'),
+      ...body.products.map((p: Product) => env.DB.prepare(
+        "INSERT INTO affiliate_products(slug,data_json,enabled,updated_at) VALUES(?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(slug) DO UPDATE SET data_json=excluded.data_json,enabled=excluded.enabled,updated_at=excluded.updated_at"
+      ).bind(p.slug, JSON.stringify(p), p.enabled === false ? 0 : 1)),
+    ]);
+    return json({ success: true, count: body.products.length });
+  } catch { return json({ error: 'Não foi possível salvar os produtos afiliados.' }, 500); }
+};
