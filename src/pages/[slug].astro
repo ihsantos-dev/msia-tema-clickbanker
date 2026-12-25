@@ -19,7 +19,7 @@ export async function getStaticPaths() {
   const siteConfig = readData('siteConfig.json', {}) as any;
   // Quando aluno escolheu prefixo /blog, esta rota nao gera (evita duplicacao com /blog/[slug]).
   if (siteConfig?.postUrlPrefix === 'blog') return [];
-  const posts = await getCollection('blog');
+  const posts = await getCollection('blog', ({ data }) => data.draft !== true);
   return posts.map((post: any) => ({
     params: { slug: post.slug ?? post.id },
     props: { post },
@@ -70,7 +70,7 @@ const readingMinutes = (() => {
   } catch { return 5; }
 })();
 
-const allPosts = await getCollection('blog');
+const allPosts = await getCollection('blog', ({ data }) => data.draft !== true);
 const otherPosts = allPosts.filter((p: any) => (p.slug ?? p.id) !== (post.slug ?? post.id));
 const related = otherPosts.slice(0, 3);
 
