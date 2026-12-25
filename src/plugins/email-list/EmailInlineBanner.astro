@@ -2,14 +2,21 @@
 /**
  * EmailInlineBanner.astro — Banner inline de captura de email (inserido nos posts)
  *
- * Lê config de pluginsConfig.json no build-time.
+ * Lê as configurações de newsletter do D1 em tempo de requisição.
  * Se inline.enabled = false, não renderiza nada.
  * Injetado via JS no [slug].astro após o Nº parágrafo configurado.
  */
 import { readData } from '../../lib/readData';
+import { readRuntimeSetting } from '../../lib/runtimeSettings';
 
-const pluginsConfig = readData('pluginsConfig.json', {}) as any;
-const inlineConfig = pluginsConfig?.emailList?.inline;
+const legacyConfig = readData('pluginsConfig.json', {}) as any;
+const emailList = await readRuntimeSetting<any>(Astro.locals, 'emailList', {
+    brevoListId: legacyConfig?.emailList?.brevoListId || '',
+    popup: legacyConfig?.emailList?.popup || {},
+    sidebar: legacyConfig?.emailList?.sidebar || {},
+    inline: legacyConfig?.emailList?.inline || {},
+});
+const inlineConfig = emailList?.inline;
 
 const enabled = inlineConfig?.enabled === true;
 const headline = inlineConfig?.headline || 'Gostando do conteúdo?';
