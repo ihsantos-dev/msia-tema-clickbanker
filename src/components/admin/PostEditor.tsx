@@ -195,60 +195,22 @@ export default function PostEditor({ filePath }: PostEditorProps) {
                 if (prodRes.status === 'fulfilled') { const p = JSON.parse(prodRes.value?.content || "[]"); if (Array.isArray(p)) setAllProducts(p.filter((x: any) => x.active !== false)); }
 
                 if (isEditing && filePath) {
-                    const fileData = await githubApi('read', filePath);
-                    setFileSha(fileData.sha);
-                    const text = fileData.content;
-                    const match = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-                    if (match) {
-                        const fm = match[1];
-                        const body = match[2].trim();
-                        const extract = (key: string) => { const m = fm.match(new RegExp(`^${key}:\\s*(?:"([^"]*)"|'([^']*)'|(.*))$`, 'm')); return m ? (m[1] || m[2] || m[3] || '').trim() : ''; };
-                        // Extrai listas YAML estilo "- item\n  - item"
-                        const extractList = (key: string): string[] => {
-                            const re = new RegExp(`^${key}:\\s*\\n((?:\\s+-\\s+.*\\n?)+)`, 'm');
-                            const m = fm.match(re);
-                            if (!m) {
-                                // tenta formato inline "[a, b, c]"
-                                const inline = fm.match(new RegExp(`^${key}:\\s*\\[([^\\]]+)\\]`, 'm'));
-                                if (inline) return inline[1].split(',').map(s => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
-                                return [];
-                            }
-                            return m[1].split('\n')
-                                .map(line => line.trim())
-                                .filter(line => line.startsWith('-'))
-                                .map(line => line.replace(/^-\s*/, '').replace(/^["']|["']$/g, '').trim())
-                                .filter(Boolean);
-                        };
-                        const isHtml = /^\s*<[a-z][\s\S]*>/i.test(body);
-                        const parsedHtml = isHtml ? body : await marked.parse(body);
-                        const rawPubDate = extract('pubDate');
-                        if (rawPubDate) setOriginalPubDateISO(rawPubDate);
-                        const rawUpdated = extract('updatedDate');
-                        const rawAffiliate = extract('affiliate');
-                        setPost({
-                            title: extract('title'),
-                            slug: filePath.split('/').pop()?.replace('.md', '') || '',
-                            description: extract('description'),
-                            pubDate: rawPubDate ? formatDateForInput(rawPubDate) : new Date().toISOString().split('T')[0],
-                            updatedDate: rawUpdated ? formatDateForInput(rawUpdated) : '',
-                            heroImage: extract('heroImage'),
-                            category: extract('category') || 'Geral',
-                            author: extract('author'),
-                            draft: extract('draft') === 'true',
-                            content: parsedHtml,
-                            productSlug: extract('productSlug'),
-                            comparedProductSlugs: extractList('comparedProductSlugs'),
-                            featuredProductSlugs: extractList('featuredProductSlugs'),
-                            affiliate: rawAffiliate === '' ? true : (rawAffiliate !== 'false'),
-                            videoUrl: extract('videoUrl'),
-                            videoPosition: (() => {
-                                const v = extract('videoPosition');
-                                return v === 'hero' || v === 'inline' ? v : 'after-hero';
-                            })(),
-                        });
-                    } else {
-                        setPost(p => ({ ...p, content: String(marked.parse(text)), slug: filePath.split('/').pop()?.replace('.md', '') || '' }));
-                    }
+                    const slug = filePath.split('/').pop()?.replace('.md', '') || '';
+                    const response = await fetch(`/api/admin/posts/${encodeURIComponent(slug)}`, { cache: 'no-store' });
+                    const article = await response.json();
+                    if (!response.ok) throw new Error(article.error || 'Não foi possível carregar o artigo.');
+                    const meta = article.metadata || {};
+                    setOriginalPubDateISO(article.pubDate || '');
+                    setPost({
+                        title: article.title || '', slug: article.slug, description: article.description || '',
+                        pubDate: formatDateForInput(article.pubDate), updatedDate: article.updatedDate ? formatDateForInput(article.updatedDate) : '',
+                        heroImage: article.heroImage || '', category: article.category || 'Geral', author: article.author || '',
+                        draft: article.draft === true, content: article.content || '',
+                        productSlug: meta.productSlug || '', comparedProductSlugs: Array.isArray(meta.comparedProductSlugs) ? meta.comparedProductSlugs : [],
+                        featuredProductSlugs: Array.isArray(meta.featuredProductSlugs) ? meta.featuredProductSlugs : [],
+                        affiliate: meta.affiliate !== false, videoUrl: meta.videoUrl || '',
+                        videoPosition: meta.videoPosition === 'hero' || meta.videoPosition === 'inline' ? meta.videoPosition : 'after-hero',
+                    });
                 }
             } catch (err: any) {
                 setError(err.message);
@@ -265,30 +227,27 @@ export default function PostEditor({ filePath }: PostEditorProps) {
         setPost(p => ({ ...p, title: val, slug: isEditing ? p.slug : slugify(val) }));
     };
 
-    const fileToBase64 = (file: File): Promise<string> => new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve((reader.result as string).split(',')[1]);
-        reader.onerror = error => reject(error);
-        reader.readAsDataURL(file);
-    });
-
-    const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>, uiKey: string) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        setPendingUploads(prev => ({ ...prev, [uiKey]: file }));
-        if (uiKey === 'heroImage') setPost(p => ({ ...p, heroImage: URL.createObjectURL(file) }));
-        e.target.value = '';
+    const uploadImage = async (file: File): Promise<string> => {
+        const form = new FormData();
+        form.append('file', file);
+        const response = await fetch('/api/admin/media/upload', { method: 'POST', body: form });
+        const result = await response.json();
+        if (!response.ok || !result.url) throw new Error(result.error || 'Falha ao enviar imagem para R2.');
+        return result.url;
     };
 
     const extractAndUploadInlineImages = async (html: string) => {
         const imgRegex = /<img[^>]+src="data:image\/([^;]+);base64,([^"]+)"[^>]*>/g;
         let modifiedHtml = html;
         const matches = [...html.matchAll(imgRegex)];
-        for (const m of matches) {
-            const ext = m[1]; const base64Content = m[2];
-            const ghPath = `public/uploads/${Date.now()}-${Math.random().toString(36).substring(7)}.${ext}`;
-            await githubApi('write', ghPath, { content: base64Content, isBase64: true, message: `Upload imagem inline ${ghPath}` });
-            modifiedHtml = modifiedHtml.replace(`data:image/${ext};base64,${base64Content}`, ghPath.replace('public', ''));
+        for (const match of matches) {
+            const mime = `image/${match[1]}`;
+            const binary = atob(match[2]);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            const file = new File([bytes], `inline-image.${match[1] === 'jpeg' ? 'jpg' : match[1]}`, { type: mime });
+            const url = await uploadImage(file);
+            modifiedHtml = modifiedHtml.replace(match[0], match[0].replace(`data:image/${match[1]};base64,${match[2]}`, url));
         }
         return modifiedHtml;
     };
@@ -300,61 +259,29 @@ export default function PostEditor({ filePath }: PostEditorProps) {
         triggerToast('Processando e salvando artigo...', 'progress', 20);
         try {
             let finalHeroImage = post.heroImage;
-            if (pendingUploads['heroImage']) {
-                const fileObj = pendingUploads['heroImage'];
-                const base64Content = await fileToBase64(fileObj);
-                const fileExt = fileObj.name.split('.').pop() || 'jpg';
-                const ghPath = `public/uploads/${Date.now()}-blog-cover.${fileExt}`;
-                await githubApi('write', ghPath, { content: base64Content, isBase64: true, message: `Upload capa blog ${ghPath}` });
-                finalHeroImage = ghPath.replace('public', '');
-            }
+            if (pendingUploads['heroImage']) finalHeroImage = await uploadImage(pendingUploads['heroImage']);
             const cleanedContent = post.content.replace(/&nbsp;/g, ' ').replace(/\u00A0/g, ' ');
             const finalHtmlContent = await extractAndUploadInlineImages(cleanedContent);
-            // Preserva ISO original se aluno nao mudou a data; caso contrario usa data + horario atual (garante ordenacao por minuto)
             let finalPubDate = post.pubDate;
-            if (originalPubDateISO && originalPubDateISO.split('T')[0] === post.pubDate) {
-                finalPubDate = originalPubDateISO;
-            } else if (/^\d{4}-\d{2}-\d{2}$/.test(post.pubDate)) {
-                finalPubDate = `${post.pubDate}T${new Date().toISOString().slice(11, 19)}.000Z`;
-            }
-            // Constrói frontmatter dinâmico — só inclui campos preenchidos pra manter posts limpos
-            const fmLines: string[] = [
-                `title: "${yamlEscape(post.title)}"`,
-                `description: "${yamlEscape(post.description)}"`,
-                `pubDate: "${finalPubDate}"`,
-            ];
-            if (post.updatedDate) fmLines.push(`updatedDate: "${post.updatedDate}"`);
-            fmLines.push(`heroImage: "${yamlEscape(finalHeroImage)}"`);
-            fmLines.push(`category: "${yamlEscape(post.category)}"`);
-            fmLines.push(`author: "${yamlEscape(post.author)}"`);
-            fmLines.push(`draft: ${post.draft}`);
-
-            // Afiliado fields
-            if (post.productSlug) fmLines.push(`productSlug: "${post.productSlug}"`);
-            if (post.comparedProductSlugs.length > 0) {
-                fmLines.push('comparedProductSlugs:');
-                post.comparedProductSlugs.forEach(s => fmLines.push(`  - ${s}`));
-            }
-            if (post.featuredProductSlugs.length > 0) {
-                fmLines.push('featuredProductSlugs:');
-                post.featuredProductSlugs.forEach(s => fmLines.push(`  - ${s}`));
-            }
-            // Sempre escreve affiliate (default true; usuário pode desligar)
-            fmLines.push(`affiliate: ${post.affiliate}`);
-
-            // Video fields (só escreve se URL preenchida)
-            if (post.videoUrl?.trim()) {
-                fmLines.push(`videoUrl: "${yamlEscape(post.videoUrl.trim())}"`);
-                fmLines.push(`videoPosition: "${post.videoPosition || 'after-hero'}"`);
-            }
-
-            const markdown = `---\n${fmLines.join('\n')}\n---\n${finalHtmlContent}`;
-            const targetPath = `src/content/blog/${post.slug}.md`;
-            const res = await githubApi('write', targetPath, { content: markdown, sha: fileSha || undefined, message: `CMS: ${isEditing ? 'Edição' : 'Criação'} do artigo ${post.slug}` });
-            if (res.sha) setFileSha(res.sha);
+            if (originalPubDateISO && originalPubDateISO.split('T')[0] === post.pubDate) finalPubDate = originalPubDateISO;
+            else if (/^\d{4}-\d{2}-\d{2}$/.test(post.pubDate)) finalPubDate = `${post.pubDate}T${new Date().toISOString().slice(11, 19)}.000Z`;
+            const article = {
+                slug: post.slug, title: post.title, description: post.description, pubDate: finalPubDate,
+                updatedDate: post.updatedDate || null, heroImage: finalHeroImage, category: post.category,
+                author: post.author, draft: post.draft, content: finalHtmlContent,
+                metadata: { productSlug: post.productSlug, comparedProductSlugs: post.comparedProductSlugs,
+                    featuredProductSlugs: post.featuredProductSlugs, affiliate: post.affiliate,
+                    videoUrl: post.videoUrl, videoPosition: post.videoPosition },
+            };
+            const existingSlug = filePath ? filePath.split('/').pop()!.replace('.md', '') : '';
+            const endpoint = isEditing ? `/api/admin/posts/${encodeURIComponent(existingSlug)}` : '/api/admin/posts';
+            const response = await fetch(endpoint, { method: isEditing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(article) });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Não foi possível salvar o artigo no D1.');
             setPendingUploads({});
-            triggerToast('Artigo salvo com sucesso!', 'success', 100);
-            if (!isEditing) setTimeout(() => { window.location.href = '/admin/posts'; }, 1500);
+            setPost(p => ({ ...p, heroImage: finalHeroImage }));
+            triggerToast('Artigo salvo no banco de dados!', 'success', 100);
+            if (!isEditing) setTimeout(() => { window.location.href = '/admin/posts'; }, 1000);
         } catch (err: any) {
             setError(err.message); triggerToast(`Erro: ${err.message}`, 'error');
         } finally { setSaving(false); }
