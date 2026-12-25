@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Save, Loader2, Megaphone, Eye, EyeOff } from 'lucide-react';
 import { triggerToast } from './CmsToaster';
-import { githubApi } from '../../lib/adminApi';
 
 interface PromoBar {
   enabled: boolean;
@@ -26,41 +25,41 @@ const EMPTY: PromoBar = {
 export default function PromoBarEditor() {
   const [promo, setPromo] = useState<PromoBar>(EMPTY);
   const [products, setProducts] = useState<any[]>([]);
-  const [fileSha, setFileSha] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     Promise.all([
-      githubApi('read', 'src/data/promoBar.json').catch(() => ({ content: JSON.stringify(EMPTY), sha: '' })),
-      githubApi('read', 'src/data/products.json').catch(() => ({ content: '[]', sha: '' })),
-    ]).then(([promoRes, prodRes]) => {
-      try {
-        const p = JSON.parse(promoRes?.content || '{}');
-        setPromo({ ...EMPTY, ...p });
-        setFileSha(promoRes.sha || '');
-      } catch {
-        setPromo(EMPTY);
-      }
-      try {
-        const arr = JSON.parse(prodRes?.content || '[]');
-        setProducts(Array.isArray(arr) ? arr.filter((p: any) => p.active) : []);
-      } catch { setProducts([]); }
-    }).finally(() => setLoading(false));
+      fetch('/api/admin/editor-data?type=promoBar', { credentials: 'include', cache: 'no-store' }).then(async r => {
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Falha ao carregar a barra promocional.');
+        return data;
+      }),
+      fetch('/api/admin/products', { credentials: 'include', cache: 'no-store' }).then(async r => {
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Falha ao carregar produtos.');
+        return data.products || [];
+      }),
+    ]).then(([promoData, productData]) => {
+      setPromo({ ...EMPTY, ...promoData });
+      setProducts(Array.isArray(productData) ? productData.filter((p: any) => p.active) : []);
+    }).catch((err: any) => setError(err.message || 'Falha ao carregar a barra promocional.'))
+      .finally(() => setLoading(false));
   }, []);
 
   const save = async () => {
     setSaving(true); setError('');
     triggerToast('Salvando promo bar...', 'progress', 30);
     try {
-      const res = await githubApi('write', 'src/data/promoBar.json', {
-        content: JSON.stringify(promo, null, 2),
-        sha: fileSha || undefined,
-        message: 'CMS: update promoBar.json',
+      const response = await fetch('/api/admin/editor-data', {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'promoBar', data: promo }),
       });
-      setFileSha(res.sha);
-      triggerToast('Promo bar atualizada!', 'success', 100);
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Falha ao salvar a barra promocional no D1.');
+      triggerToast('Promo bar salva no D1!', 'success', 100);
     } catch (err: any) {
       setError(err.message);
       triggerToast(`Erro: ${err.message}`, 'error');
