@@ -327,13 +327,17 @@ export default function ImportPage() {
                 </p>
             </div>
 
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                O importador WordPress está temporariamente pausado enquanto a gravação é migrada para D1 e R2. O arquivo não será enviado nem alterará seus artigos nesta versão.
+            </div>
+
             {/* Upload */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
                 <p className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-4">Arquivo de Exportação (.xml)</p>
 
                 <div
-                    className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${file ? 'border-violet-300 bg-violet-50' : 'border-slate-200 hover:border-violet-300 hover:bg-violet-50/50'}`}
-                    onClick={() => fileInputRef.current?.click()}
+                    className={`border-2 border-dashed rounded-xl p-8 text-center cursor-not-allowed opacity-60 transition-colors ${file ? 'border-violet-300 bg-violet-50' : 'border-slate-200'}`}
+                    onClick={() => {}}
                 >
                     {file ? (
                         <>
@@ -355,6 +359,7 @@ export default function ImportPage() {
                     type="file"
                     accept=".xml,text/xml,application/xml"
                     onChange={handleFileChange}
+                    disabled={true}
                     className="hidden"
                 />
             </div>
@@ -426,13 +431,13 @@ export default function ImportPage() {
             <button
                 type="button"
                 onClick={handleImport}
-                disabled={importing || !file}
+                disabled={true}
                 className="bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-6 py-3 rounded-xl text-sm font-bold flex items-center gap-2 transition-all shadow-sm shadow-violet-600/20"
             >
                 {importing ? (
                     <><Loader2 className="w-4 h-4 animate-spin" /> Importando...</>
                 ) : (
-                    <><Upload className="w-4 h-4" /> Importar do WordPress</>
+                    <>Importação temporariamente indisponível</>
                 )}
             </button>
 
