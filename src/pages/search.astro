@@ -9,7 +9,7 @@ const q = (url.searchParams.get('q') || '').trim().toLowerCase();
 const env = (Astro.locals as any).runtime?.env ?? {};
 let results: any[] = [];
 
-if (env.DB) {
+if (env.DB && q) {
   try {
     const term = q ? `%${q}%` : null;
     const rows = await env.DB.prepare(
@@ -22,7 +22,7 @@ if (env.DB) {
   } catch {
     results = [];
   }
-} else {
+} else if (!env.DB) {
   const allPosts = await getCollection('blog', ({ data }) => data.draft !== true);
   results = allPosts.filter((p: any) => {
     if (!q) return false;
