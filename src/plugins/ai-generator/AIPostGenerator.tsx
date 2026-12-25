@@ -395,10 +395,10 @@ export default function AIPostGenerator({ authors, categories }: Props) {
                             {isGenerating ? <Sparkles className="w-5 h-5 text-violet-600 animate-pulse" /> : <span>✅</span>}
                         </div>
                         <div>
-                            <p className="font-bold text-slate-800">{isGenerating ? 'Criando seu post...' : 'Concluído!'}</p>
+                            <p className="font-bold text-slate-800">{isGenerating ? 'Gerando rascunho...' : 'Rascunho pronto para revisão'}</p>
                             <p className="text-sm text-slate-500 mt-1">{progress}</p>
                             <p className="text-xs text-slate-400 mt-1.5">
-                                {isGenerating ? 'Aguarde enquanto a IA escreve cada seção. Isso pode levar alguns minutos.' : 'Redirecionando para a lista de posts...'}
+                                {isGenerating ? 'Aguarde enquanto a IA escreve cada seção. Isso pode levar alguns minutos.'  : 'Revise o texto e copie quando estiver satisfeito. Nada foi publicado automaticamente.'}
                             </p>
                         </div>
                     </div>
