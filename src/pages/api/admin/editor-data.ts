@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import authors from '../../../data/authors.json';
 import categories from '../../../data/categories.json';
 import siteConfig from '../../../data/siteConfig.json';
+import home from '../../../data/home.json';
 import { validateSession } from '../../../lib/auth';
 
 export const prerender = false;
@@ -39,9 +40,13 @@ export const GET: APIRoute = async ({ url, request, locals }) => {
   const env = (locals as any).runtime?.env ?? {};
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   const type = url.searchParams.get('type');
-  if (!['authors', 'categories', 'siteConfig'].includes(type || '')) return json({ error: 'Tipo de conteúdo inválido.' }, 400);
+  if (!['authors', 'categories', 'siteConfig', 'home'].includes(type || '')) return json({ error: 'Tipo de conteúdo inválido.' }, 400);
   try {
     if (type === 'siteConfig') return json(siteConfig);
+    if (type === 'home') {
+      if (!env.DB) return json(home);
+      return json(await readSetting(env.DB, 'home', home));
+    }
     if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
     const key = type as 'authors' | 'categories';
     const data = await readSetting(env.DB, key, key === 'authors' ? authors : categories);
@@ -58,7 +63,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     const body = await request.json().catch(() => null) as any;
     const type = body?.type;
     const data = body?.data;
-    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : true) {
+    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : type === 'home' ? (!data || typeof data !== 'object' || Array.isArray(data)) : true) {
       return json({ error: 'Dados inválidos para salvar.' }, 400);
     }
     const serialized = JSON.stringify(data);
