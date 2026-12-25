@@ -2,7 +2,8 @@ import { defineMiddleware } from 'astro:middleware';
 import { validateSession, COOKIE_NAME_EXPORT as COOKIE_NAME } from './lib/auth';
 
 type RuntimeEnv = {
-    ADMIN_PASSWORD?: string;\n    ADMIN_SESSION_SECRET?: string;
+    ADMIN_PASSWORD?: string;
+    ADMIN_SESSION_SECRET?: string;
     DB?: D1Database;
 };
 
