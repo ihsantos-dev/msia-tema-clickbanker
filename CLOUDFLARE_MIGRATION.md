@@ -90,7 +90,7 @@ A renomeação de categorias ainda permanece pendente e continua dependente do m
 1. Criar o banco D1 `clickbanker-db` na conta Cloudflare.
 2. Criar o bucket R2 `clickbanker-uploads` (binding `MEDIA`, já declarado em `wrangler.jsonc`).
 3. Preencher os identificadores reais no arquivo de configuração do Worker.
-4. Aplicar as migrações com `wrangler d1 migrations apply clickbanker-db --remote` (inclui `0002_blog_posts.sql`).
+4. Aplicar as migrações com `wrangler d1 migrations apply clickbanker-db --remote` (inclui `0002_blog_posts.sql`).\n5. No painel administrativo, usar **Importar antigos** para copiar os artigos existentes para D1; a operação ignora slugs que já existem.\n6. Configurar os Secrets e variáveis descritos acima.\n7. Configurar Cron Trigger e permissões de R2.\n8. Executar os testes de build, rotas públicas, autenticação, newsletter, tracking e painel antes de autorizar deploy.
 5. Configurar os Secrets e variáveis descritos acima.
 6. Configurar Cron Trigger e permissões de R2.
 7. Executar os testes de build, rotas públicas, autenticação, newsletter, tracking e painel antes de autorizar deploy.
