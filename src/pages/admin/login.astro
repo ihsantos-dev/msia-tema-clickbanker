@@ -10,7 +10,8 @@ const cookies = Object.fromEntries(
         return [k, decodeURIComponent(v.join('='))];
     })
 );
-const valid = await validateSession(cookies['admin_session']);
+const env = (Astro.locals as any).runtime?.env ?? {};
+const valid = await validateSession(cookies['admin_session'], env.ADMIN_SECRET);
 if (valid) return Astro.redirect('/admin');
 ---
 <!DOCTYPE html>
