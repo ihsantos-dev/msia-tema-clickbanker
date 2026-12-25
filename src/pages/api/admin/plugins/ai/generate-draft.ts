@@ -22,7 +22,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         let sessionValue = '';
         try { sessionValue = session ? decodeURIComponent(session) : ''; } catch { return json({ success: false, error: 'Sessão inválida.' }, 401); }
 
-        if (!await validateSession(sessionValue, env.ADMIN_SECRET)) {
+        if (!await validateSession(sessionValue, env.ADMIN_SESSION_SECRET)) {
             return json({ success: false, error: 'Não autorizado.' }, 401);
         }
         if (!env.AI) return json({ success: false, error: 'Binding Workers AI não configurado neste Worker.' }, 503);
