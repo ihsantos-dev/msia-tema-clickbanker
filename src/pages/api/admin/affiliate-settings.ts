@@ -39,7 +39,10 @@ export const GET: APIRoute = async ({ request, locals }) => {
   if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {
     const row = await env.DB.prepare('SELECT setting_json FROM app_settings WHERE setting_key=?').bind('affiliates').first();
-    return json(row?.setting_json ? JSON.parse(row.setting_json) : fallback());
+    const saved = row?.setting_json ? JSON.parse(row.setting_json) : fallback();
+    // Nunca devolve credenciais, mesmo que uma configuração antiga as contenha.
+    const { amazonAccessKey, amazonSecretKey, accessKey, secretKey, ...publicSettings } = saved ?? {};
+    return json({ ...fallback(), ...publicSettings });
   } catch { return json({ error: 'Não foi possível carregar as configurações afiliadas.' }, 500); }
 };
 export const PUT: APIRoute = async ({ request, locals }) => {
