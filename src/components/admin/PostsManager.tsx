@@ -221,9 +221,17 @@ export default function PostsManager({ legacyPosts = [] }: { legacyPosts?: any[]
                     <h2 className="text-lg font-bold text-ink">Artigos do Blog</h2>
                     <p className="text-xs font-bold text-ink-muted uppercase tracking-widest mt-1">{posts.length} artigos no total</p>
                 </div>
-                <a href="/admin/posts/new" className="bg-primary hover:bg-primary text-white px-6 py-3 rounded-md font-bold flex items-center gap-2 shadow-lg shadow-none/25 hover:-translate-y-0.5 transition-all">
-                    <Plus className="w-5 h-5" /> Novo Artigo
-                </a>
+                <div className="flex flex-wrap items-center gap-2">
+                    {legacyImportCount > 0 && (
+                        <button type="button" onClick={importLegacyPosts} disabled={importingLegacy} className="border border-primary/30 text-primary px-4 py-3 rounded-md font-bold flex items-center gap-2 disabled:opacity-50">
+                            {importingLegacy ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
+                            Importar antigos ({legacyImportCount})
+                        </button>
+                    )}
+                    <a href="/admin/posts/new" className="bg-primary hover:bg-primary text-white px-6 py-3 rounded-md font-bold flex items-center gap-2 shadow-lg shadow-none/25 hover:-translate-y-0.5 transition-all">
+                        <Plus className="w-5 h-5" /> Novo Artigo
+                    </a>
+                </div>
             </div>
 
             {error && <div role="alert" className="p-5 bg-red-100/50 text-red-700 rounded-lg font-bold border border-red-200"><AlertCircle className="w-5 h-5 inline mr-2 -mt-1" aria-hidden="true" /> {error}</div>}
