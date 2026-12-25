@@ -134,8 +134,8 @@ export default function CategoriesEditor() {
             return;
         }
 
-        // Se mudou só descrição/slug (mesmo nome), update local — não precisa cascade
-        if (sameName) {
+        // Alteração somente da descrição pode ser salva sem atualizar artigos.
+        if (sameName && sameSlug) {
             const arr = [...categories];
             arr[editingIndex] = description ? { name, slug, description } : { name, slug };
             setCategories(arr);
