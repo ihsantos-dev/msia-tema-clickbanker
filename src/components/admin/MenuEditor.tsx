@@ -41,8 +41,7 @@ export default function MenuEditor() {
         setSaving(true);
         try {
             const saveMenu = await fetch('/api/admin/editor-data', {
-                method: 'PUT',
-                credentials: 'same-origin',
+                method: 'PUT', credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ type: 'menu', data: { items } }),
             });
@@ -50,12 +49,10 @@ export default function MenuEditor() {
                 const result = await saveMenu.json().catch(() => ({}));
                 throw new Error(result.error || 'Não foi possível salvar o menu.');
             }
-
             if (siteConfig && siteConfig.menuHoverEnabled !== menuHoverEnabled) {
                 const newCfg = { ...siteConfig, menuHoverEnabled };
                 const saveConfig = await fetch('/api/admin/editor-data', {
-                    method: 'PUT',
-                    credentials: 'same-origin',
+                    method: 'PUT', credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ type: 'siteConfig', data: newCfg }),
                 });
@@ -65,7 +62,6 @@ export default function MenuEditor() {
                 }
                 setSiteConfig(newCfg);
             }
-
             triggerToast('success', 'Menu atualizado!');
         } catch (err: any) {
             triggerToast('error', err.message || 'Erro ao salvar menu.');
