@@ -2,8 +2,8 @@
  * SettingsEmailList.tsx — Configurações do plugin Email List
  *
  * Segue o padrão do SettingsGSC.tsx:
- * - Lê/escreve pluginsConfig.json via githubApi
- * - SHA tracking para evitar conflitos
+ * - Lê e grava configurações públicas no banco D1
+ * - A chave Brevo permanece exclusivamente em Cloudflare Secrets
  * - Toast notifications
  */
 
@@ -44,12 +44,11 @@ export default function SettingsEmailList() {
     const [saved, setSaved] = useState(false);
 
     useEffect(() => {
-        githubApi('read', CONFIG_PATH)
-            .then(data => {
-                const config = JSON.parse(data.content);
-                setFullConfig(config);
-                setFileSha(data.sha);
-                const el = config?.emailList ?? {};
+        fetch('/api/admin/editor-data?type=emailList', { cache: 'no-store' })
+            .then(async response => {
+                const el = await response.json();
+                if (!response.ok) throw new Error(el.error || 'Não foi possível carregar as configurações.');
+                setFullConfig({ emailList: el });
                 setBrevoListId(el.brevoListId ?? '');
                 const popup = el.popup ?? {};
                 setPopupEnabled(popup.enabled ?? false);
@@ -76,9 +75,7 @@ export default function SettingsEmailList() {
         setSaving(true); setSaved(false); setError('');
         triggerToast('Salvando configurações...', 'progress', 30);
         try {
-            const updated = {
-                ...fullConfig,
-                emailList: {
+            const settings = {
                     brevoListId: brevoListId.trim(),
                     popup: {
                         enabled: popupEnabled,
@@ -99,16 +96,15 @@ export default function SettingsEmailList() {
                         subheadline: inlineSubheadline.trim(),
                         position: Number(inlinePosition),
                     },
-                    sequences: fullConfig?.emailList?.sequences ?? [],
-                },
-            };
-            const res = await githubApi('write', CONFIG_PATH, {
-                content: JSON.stringify(updated, null, 4),
-                sha: fileSha,
-                message: 'CMS: Update Email List settings',
+                };
+            const response = await fetch('/api/admin/editor-data', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'emailList', data: settings }),
             });
-            setFileSha(res.sha ?? fileSha);
-            setFullConfig(updated);
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Não foi possível salvar as configurações.');
+            setFullConfig({ emailList: settings });
             setSaved(true);
             triggerToast('Configurações salvas!', 'success', 100);
             setTimeout(() => setSaved(false), 3000);
