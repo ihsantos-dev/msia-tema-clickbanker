@@ -3,7 +3,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { readData } from '../lib/readData';
 
 const siteConfig = readData('siteConfig.json');
-const terms = readData('terms.json', {}) as any;
+const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+let terms: any = readData('terms.json', {});
+if (runtimeEnv.DB) {
+  try {
+    const row = await runtimeEnv.DB.prepare("SELECT setting_json FROM app_settings WHERE setting_key='terms'").first();
+    if (row?.setting_json) terms = JSON.parse(row.setting_json);
+  } catch { /* Usa o conteúdo legado até a migração D1 estar aplicada. */ }
+}
 
 const sections: Array<{ title: string; text: string }> = Array.isArray(terms?.content)
   ? terms.content
