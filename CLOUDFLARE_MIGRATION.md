@@ -16,7 +16,7 @@ Este repositório está sendo adaptado do Vercel para Cloudflare em etapas. A br
 
 O Wrangler declara o binding `AI` e a variável `AI_TEXT_MODEL`. O modelo padrão inicial é `@cf/google/gemma-4-26b-a4b-it`; confirme disponibilidade e cota na conta antes de ativar o Worker.
 
-A rota autenticada `POST /api/admin/plugins/ai/generate-draft` recebe os dados do formulário administrativo, gera artigos informacionais ou comerciais em português e devolve Markdown. O componente `AIPostGenerator` exibe o resultado em uma área editável e permite copiá-lo. O rascunho permanece no navegador: não é salvo no CMS nem publicado. A persistência em D1/R2 depende da migração do modelo de posts, ainda pendente. A rota valida a sessão usando o Secret `ADMIN_SECRET`, confere a origem quando o cabeçalho está presente, limita o corpo da requisição e rejeita o resultado quando alguma chamada ao modelo falha.
+A rota autenticada `POST /api/admin/plugins/ai/generate-draft` recebe os dados do formulário administrativo, gera artigos informacionais ou comerciais em português e devolve Markdown. O componente `AIPostGenerator` exibe o resultado em uma área editável e permite copiá-lo. O resultado é aberto no editor administrativo como rascunho. O editor permite revisar e salvar o artigo no CMS D1; a geração não publica automaticamente. A rota valida a sessão usando o Secret `ADMIN_SECRET`, confere a origem quando o cabeçalho está presente, limita o corpo da requisição e rejeita o resultado quando alguma chamada ao modelo falha.
 
 Workers AI tem uma franquia diária compartilhada de 10.000 Neurons; excedentes exigem plano Workers Paid e são cobrados conforme a tabela vigente. Não há geração de imagens habilitada nesta etapa. Imagens devem ser tratadas separadamente, com orçamento e armazenamento R2 definidos antes da integração.
 
@@ -26,7 +26,10 @@ As migrações SQL estão em `migrations/`. `0001_initial.sql` cria as tabelas d
 
 ## Fluxos já conectados ao D1 nesta branch
 
-- Catálogo administrativo de produtos: leitura e gravação em D1.\n- CMS de artigos: listagem, criação, edição, renomeação e exclusão por APIs autenticadas usando D1.\n- Autores, categorias, textos da página inicial, política de privacidade e termos de uso: leitura e gravação em `app_settings` no D1, com importação inicial idempotente dos JSONs legados. As páginas públicas de artigos, categorias, home e documentos legais consultam esses dados no D1. Fotos de autores são enviadas para R2. O editor salva o conteúdo e metadados em `blog_posts`; artigos publicados no D1 são lidos pelas páginas públicas de artigo, home, arquivo e categorias.\n- Upload de capa e imagens inline: envio autenticado para o bucket R2 `clickbanker-uploads`; arquivos são servidos em `/media/*` com cache imutável e validação de tipo/tamanho.
+- Catálogo administrativo de produtos: leitura e gravação em D1.
+- CMS de artigos: listagem, criação, edição, renomeação e exclusão por APIs autenticadas usando D1.
+- Autores, categorias, textos da página inicial, política de privacidade e termos de uso: leitura e gravação em `app_settings` no D1, com importação inicial idempotente dos JSONs legados. As páginas públicas de artigos, categorias, home e documentos legais consultam esses dados no D1. Fotos de autores são enviadas para R2. O editor salva o conteúdo e metadados em `blog_posts`; artigos publicados no D1 são lidos pelas páginas públicas de artigo, home, arquivo e categorias.
+- Upload de capa e imagens inline: envio autenticado para o bucket R2 `clickbanker-uploads`; arquivos são servidos em `/media/*` com cache imutável e validação de tipo/tamanho.
 - Redirecionamento afiliado `/go/{slug}`: consulta produtos e registra cliques em D1.
 - Métricas administrativas de cliques: leitura em D1.
 - Inscrição pública `/api/subscribe`: grava inscritos em D1, aplica limite por IP com hash e tenta sincronizar com Brevo quando o Secret está disponível.
@@ -42,7 +45,8 @@ Os dados de inscritos e histórico deixam de ser gravados por esses fluxos em `s
 Configurar no ambiente Cloudflare antes de ativar as rotas:
 
 - `ADMIN_SECRET`: segredo usado para validar a sessão administrativa.
-- `GSC_SERVICE_ACCOUNT_JSON` (JSON completo da conta de serviço do Google; nunca salvar no GitHub ou em `pluginsConfig.json`).\n- `BREVO_API_KEY`: Secret da API Brevo.
+- `GSC_SERVICE_ACCOUNT_JSON` (JSON completo da conta de serviço do Google; nunca salvar no GitHub ou em `pluginsConfig.json`).
+- `BREVO_API_KEY`: Secret da API Brevo.
 - `CRON_SECRET`: Secret exigido no cabeçalho Bearer do endpoint de processamento.
 - `BREVO_LIST_ID`: opcional; se ausente, a rota usa o ID não secreto configurado em `pluginsConfig.json`.
 - `NEWSLETTER_SENDER_EMAIL` e `NEWSLETTER_SENDER_NAME`: opcionais; podem substituir os dados do remetente presentes em `siteConfig.json`.
@@ -59,7 +63,7 @@ A rota `/api/admin/plugins/redirects` passou a ler e gravar diretamente na tabel
 - Entradas são validadas: origem interna, destino em caminho ou URL HTTP(S), códigos 301/302/307/308, origens únicas e limite de 500 regras.
 - A rota retorna erro explícito se o binding `DB` não estiver configurado.
 
-O teste de redirecionamento do painel e a renomeação de categorias ainda precisam ser adaptados para ler/gravar no D1; portanto, esta etapa isolada não conclui a migração do módulo inteiro.
+O teste de redirecionamento do painel usa o runtime Cloudflare. A renomeação de categorias atualiza os artigos no D1 e registra um redirect 301 no D1.
 
 ### Teste de redirecionamentos
 
@@ -69,18 +73,18 @@ A rota administrativa de teste foi adaptada para Cloudflare Workers:
 - aceita somente caminhos internos e rejeita URLs externas, evitando que a ferramenta seja usada para fazer requisições arbitrárias a outros hosts;
 - desativa cache na resposta.
 
-A renomeação de categorias ainda permanece pendente e continua dependente do modelo antigo de arquivos/posts.
+A renomeação de categorias foi migrada para D1; ainda é necessário validar esse fluxo em uma instância real com banco provisionado.
 
 ## Limitações ainda pendentes
 
 - O `database_id` do Wrangler é intencionalmente um placeholder e precisa ser substituído pelo ID real do D1 antes de qualquer deploy.
 - O arquivo `bun.lock` ainda precisa ser regenerado com Bun após a troca de dependências.
-- O workflow de validação de build está ativo; os resultados mais recentes devem ser conferidos no GitHub Actions antes de merge.
+- O workflow de validação de build está ativo; o build Astro do HEAD `77647857ed88a3c07dd0e066b0c9d1455843afee` passou no GitHub Actions (run `51859689525`).
 - As definições de sequências e alguns dados de remetente ainda são importados dos JSON versionados no build; a migração dessas configurações para D1 é uma etapa futura.
 - O agendamento Cron Trigger ainda precisa ser configurado na infraestrutura Cloudflare.
 - Outros módulos e plugins ainda contêm dependências de filesystem/Vercel e precisam ser migrados para D1/R2. O editor de artigos, autores e categorias já não dependem de GitHub Contents API para persistência. O painel Search Console foi atualizado para usar D1 + Secret Cloudflare; a assinatura JWT foi migrada para Web Crypto.
 - A geração com Workers AI cria rascunhos; o editor salva artigos em D1. As rotas públicas consultam artigos publicados em D1 e preservam fallback para conteúdo legado.
-- O workflow `Validate Cloudflare build` foi adicionado para executar `npm install` e `npm run build` em pushes da branch e pull requests para `main`; confirmar o primeiro resultado do GitHub Actions antes de considerar a validação concluída.
+- O workflow `Validate Cloudflare build` executa `npm install` e `npm run build` em pushes da branch e pull requests para `main`.
 - A geração de imagens não está habilitada nesta etapa.
 - Nenhuma migração de dados pessoais legados foi executada.
 - Este PR não é deployável nem deve ser publicado até provisionar D1/R2, aplicar as migrações, importar e conferir artigos legados, configurar Secrets e validar D1/R2/Workers AI no Worker real.
