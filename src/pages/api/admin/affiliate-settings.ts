@@ -41,7 +41,11 @@ export const GET: APIRoute = async ({ request, locals }) => {
     const row = await env.DB.prepare('SELECT setting_json FROM app_settings WHERE setting_key=?').bind('affiliates').first();
     const saved = row?.setting_json ? JSON.parse(row.setting_json) : fallback();
     // Nunca devolve credenciais, mesmo que uma configuração antiga as contenha.
-    const { amazonAccessKey, amazonSecretKey, accessKey, secretKey, ...publicSettings } = saved ?? {};
+    const publicSettings = { ...(saved ?? {}) };
+    delete publicSettings.amazonAccessKey;
+    delete publicSettings.amazonSecretKey;
+    delete publicSettings.accessKey;
+    delete publicSettings.secretKey;
     return json({ ...fallback(), ...publicSettings });
   } catch { return json({ error: 'Não foi possível carregar as configurações afiliadas.' }, 500); }
 };
