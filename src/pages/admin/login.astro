@@ -7,7 +7,8 @@ const cookieHeader = Astro.request.headers.get('cookie') || '';
 const cookies = Object.fromEntries(
     cookieHeader.split(';').map(c => {
         const [k, ...v] = c.trim().split('=');
-        return [k, decodeURIComponent(v.join('='))];
+        try { return [k, decodeURIComponent(v.join('='))]; }
+        catch { return [k, '']; }
     })
 );
 const env = (Astro.locals as any).runtime?.env ?? {};
