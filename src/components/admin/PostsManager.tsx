@@ -4,8 +4,9 @@ import { triggerToast } from './CmsToaster';
 import { confirmDialog } from './CmsDialog';
 import { githubApi } from '../../lib/adminApi';
 import { normalizeCategories } from '../../lib/categorySlug';
+import { marked } from 'marked';
 
-export default function PostsManager() {
+export default function PostsManager({ legacyPosts = [] }: { legacyPosts?: any[] }) {
     const [posts, setPosts] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -22,6 +23,8 @@ export default function PostsManager() {
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const [selectedPosts, setSelectedPosts] = useState<string[]>([]);
     const [quickEditError, setQuickEditError] = useState('');
+    const [importingLegacy, setImportingLegacy] = useState(false);
+    const [legacyImportCount, setLegacyImportCount] = useState(0);
     const itemsPerPage = 20;
 
     useEffect(() => { fetchInitialData(); }, []);
@@ -51,10 +54,46 @@ export default function PostsManager() {
                     return { ...p, sha: p.slug, path: p.slug, rawBody: p.content || '' };
                 });
                 setPosts(enriched);
+                const existing = new Set(enriched.map((p: any) => p.slug));
+                setLegacyImportCount(legacyPosts.filter((p: any) => !existing.has(p.slug)).length);
                 if (allCategories.size) setDynamicCategories(Array.from(allCategories));
             } else throw new Error('Não foi possível consultar os artigos.');
         } catch (err: any) { setError(err.message || 'Erro ao carregar artigos.'); }
         finally { setLoading(false); }
+    };
+
+    const importLegacyPosts = async () => {
+        if (!legacyImportCount || importingLegacy) return;
+        setImportingLegacy(true);
+        let imported = 0, skipped = 0;
+        try {
+            const existing = new Set(posts.map((p: any) => p.slug));
+            for (const entry of legacyPosts) {
+                if (existing.has(entry.slug)) { skipped++; continue; }
+                const data = entry.data || {};
+                const rawBody = String(entry.body || '');
+                const html = /^\\s*</.test(rawBody.trim()) ? rawBody : String(await marked.parse(rawBody));
+                const payload = {
+                    slug: entry.slug, title: data.title || entry.slug, description: data.description || '',
+                    pubDate: data.pubDate ? new Date(data.pubDate).toISOString() : new Date().toISOString(),
+                    updatedDate: data.updatedDate ? new Date(data.updatedDate).toISOString() : null,
+                    heroImage: data.heroImage || '', category: data.category || '', author: data.author || '',
+                    draft: data.draft === true, content: html,
+                    metadata: {
+                        productSlug: data.productSlug, comparedProductSlugs: data.comparedProductSlugs || [],
+                        featuredProductSlugs: data.featuredProductSlugs || [], affiliate: data.affiliate !== false,
+                        videoUrl: data.videoUrl || '', videoPosition: data.videoPosition || 'after-hero',
+                    },
+                };
+                const response = await fetch('/api/admin/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                if (response.ok) imported++;
+                else skipped++;
+            }
+            triggerToast(`Importação concluída: ${imported} artigos importados; ${skipped} ignorados.`, 'success');
+            await fetchInitialData();
+        } catch (error: any) {
+            triggerToast(error.message || 'Falha ao importar artigos antigos.', 'error');
+        } finally { setImportingLegacy(false); }
     };
 
     const handleDelete = async (slug: string, _sha: string, name: string) => {
