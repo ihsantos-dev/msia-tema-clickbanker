@@ -2,11 +2,9 @@
 import { Save, AlertCircle, Loader2, Plus, Trash2, UserPlus, Image as ImageIcon, Users, X, Edit2 } from 'lucide-react';
 import { triggerToast } from './CmsToaster';
 import { confirmDialog } from './CmsDialog';
-import { githubApi } from '../../lib/adminApi';
 
 export default function AuthorsEditor() {
     const [authors, setAuthors] = useState<any[]>([]);
-    const [fileSha, setFileSha] = useState('');
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -36,30 +34,27 @@ export default function AuthorsEditor() {
     }, [isModalOpen]);
 
     useEffect(() => {
-        githubApi('read', 'src/data/authors.json')
-            .then(data => {
-                const parsed = JSON.parse(data?.content || "{}");
-                setAuthors(Array.isArray(parsed) ? parsed : []);
-                setFileSha(data.sha);
+        fetch('/api/admin/editor-data?type=authors', { cache: 'no-store' })
+            .then(async response => {
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Não foi possível carregar autores.');
+                setAuthors(Array.isArray(data) ? data : []);
             })
-            .catch(err => {
-                if (err.message.includes('404')) setAuthors([]);
-                else setError(err.message);
-            })
+            .catch(err => setError(err.message))
             .finally(() => setLoading(false));
     }, []);
 
-    const saveToGithub = async (list: any[]) => {
+    const saveAuthors = async (list: any[]) => {
         setSaving(true); setError('');
-        triggerToast('Sincronizando arquivo de autores...', 'progress', 20);
+        triggerToast('Salvando equipe no banco de dados...', 'progress', 20);
         try {
-            const data = await githubApi('write', 'src/data/authors.json', {
-                content: JSON.stringify(list, null, 2),
-                sha: fileSha || undefined,
-                message: 'CMS: Update authors.json'
+            const response = await fetch('/api/admin/editor-data', {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'authors', data: list }),
             });
-            setFileSha(data.sha);
-            triggerToast('Equipe sincronizada com sucesso!', 'success', 100);
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Falha ao salvar autores.');
+            triggerToast('Equipe salva no D1!', 'success', 100);
         } catch (err: any) {
             setError(err.message);
             triggerToast(`Erro: ${err.message}`, 'error');
@@ -68,12 +63,18 @@ export default function AuthorsEditor() {
         }
     };
 
-    const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onloadend = () => setTempAuthor({ ...tempAuthor, avatar: reader.result as string });
-        reader.readAsDataURL(file);
+        if (!file || !tempAuthor) return;
+        const form = new FormData();
+        form.append('file', file);
+        try {
+            const response = await fetch('/api/admin/media/upload', { method: 'POST', body: form });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Falha ao enviar imagem.');
+            setTempAuthor({ ...tempAuthor, avatar: data.url });
+            triggerToast('Foto enviada para o armazenamento R2.', 'success');
+        } catch (err: any) { triggerToast(err.message || 'Não foi possível enviar a foto.', 'error'); }
     };
 
     const saveModalAuthor = async () => {
@@ -85,7 +86,7 @@ export default function AuthorsEditor() {
         setIsModalOpen(false);
         setTempAuthor(null);
         setEditingIndex(null);
-        await saveToGithub(arr);
+        await saveAuthors(arr);
     };
 
     const removeAuthor = async (index: number) => {
