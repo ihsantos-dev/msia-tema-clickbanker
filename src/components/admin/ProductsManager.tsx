@@ -163,6 +163,8 @@ export default function ProductsManager() {
       try {
         const form = new FormData();
         form.append('file', pendingImageFile);
+        form.append('folder', 'products');
+        form.append('label', finalTemp.slug || 'product');
         const response = await fetch('/api/admin/media/upload', { method: 'POST', credentials: 'include', body: form });
         const data = await response.json();
         if (!response.ok || !data.url) throw new Error(data.error || 'Falha ao enviar imagem para R2.');
