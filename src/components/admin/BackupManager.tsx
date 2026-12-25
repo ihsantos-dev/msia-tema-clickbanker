@@ -149,6 +149,10 @@ export default function BackupManager({ siteName }: { siteName: string }) {
         </div>
       </div>
 
+      <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        O backup ZIP está temporariamente pausado durante a migração do armazenamento para D1 e R2. Os botões voltarão quando a exportação e a importação forem adaptadas ao novo banco e ao bucket. Nenhum conteúdo existente foi apagado.
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* EXPORT */}
         <div className="bg-surface border border-border rounded-lg p-6 shadow-sm">
@@ -163,11 +167,11 @@ export default function BackupManager({ siteName }: { siteName: string }) {
           </p>
           <button
             onClick={handleExport}
-            disabled={exporting}
+            disabled={true}
             className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-bold py-3 rounded-md flex items-center justify-center gap-2 transition-colors"
           >
             {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" aria-hidden="true" />}
-            {exporting ? 'Empacotando…' : 'Baixar export.zip'}
+            Backup temporariamente indisponível
           </button>
           <div className="mt-4 p-3 bg-elev border border-border rounded-lg text-[11px] text-ink-muted leading-relaxed">
             <Info className="w-3 h-3 inline-block mr-1" />
@@ -196,10 +200,11 @@ export default function BackupManager({ siteName }: { siteName: string }) {
           {!selectedFile ? (
             <button
               onClick={() => fileRef.current?.click()}
+              disabled={true}
               className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 rounded-md flex items-center justify-center gap-2 transition-colors"
             >
               <Upload className="w-4 h-4" aria-hidden="true" />
-              Selecionar .zip
+Importação temporariamente indisponível
             </button>
           ) : (
             <div className="flex items-center justify-between gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
@@ -293,6 +298,7 @@ export default function BackupManager({ siteName }: { siteName: string }) {
                   </button>
                   <button
                     onClick={handleApplyImport}
+              disabled={true}
                     disabled={importing}
                     className="bg-amber-600 hover:bg-amber-700 disabled:bg-slate-300 text-white font-bold px-6 py-2.5 rounded-md flex items-center gap-2"
                   >
