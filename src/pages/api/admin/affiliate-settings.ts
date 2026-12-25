@@ -1,0 +1,56 @@
+import type { APIRoute } from 'astro';
+import legacyConfig from '../../../data/pluginsConfig.json';
+import { validateSession } from '../../../lib/auth';
+
+export const prerender = false;
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+});
+async function authorized(request: Request, env: any) {
+  const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
+    .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
+  return validateSession(cookie, env.ADMIN_SECRET);
+}
+const fallback = () => {
+  const a = (legacyConfig as any)?.affiliates ?? {};
+  return {
+    enabled: a.enabled !== false,
+    amazonTag: typeof a.amazonTag === 'string' ? a.amazonTag : '',
+    defaultButtonText: typeof a.defaultButtonText === 'string' ? a.defaultButtonText : 'Ver na Amazon',
+    buttonColor: typeof a.buttonColor === 'string' ? a.buttonColor : '#FF9900',
+    showPrices: a.showPrices !== false, showRatings: a.showRatings !== false,
+    showProscons: a.showProscons !== false, showBadges: a.showBadges !== false,
+    disclaimer: typeof a.disclaimer === 'string' ? a.disclaimer : '',
+    showDisclaimer: a.showDisclaimer !== false,
+  };
+};
+function valid(v: any) {
+  return v && typeof v === 'object' && !Array.isArray(v) &&
+    typeof v.enabled === 'boolean' && typeof v.amazonTag === 'string' && v.amazonTag.length <= 100 &&
+    typeof v.defaultButtonText === 'string' && v.defaultButtonText.length <= 100 &&
+    typeof v.buttonColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.buttonColor) &&
+    ['showPrices','showRatings','showProscons','showBadges','showDisclaimer'].every(k => typeof v[k] === 'boolean') &&
+    typeof v.disclaimer === 'string' && v.disclaimer.length <= 2000 &&
+    !('amazonAccessKey' in v) && !('amazonSecretKey' in v) && !('accessKey' in v) && !('secretKey' in v);
+}
+export const GET: APIRoute = async ({ request, locals }) => {
+  const env = (locals as any).runtime?.env ?? {};
+  if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
+  if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
+  try {
+    const row = await env.DB.prepare('SELECT setting_json FROM app_settings WHERE setting_key=?').bind('affiliates').first();
+    return json(row?.setting_json ? JSON.parse(row.setting_json) : fallback());
+  } catch { return json({ error: 'Não foi possível carregar as configurações afiliadas.' }, 500); }
+};
+export const PUT: APIRoute = async ({ request, locals }) => {
+  const env = (locals as any).runtime?.env ?? {};
+  if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
+  if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
+  try {
+    const body = await request.json().catch(() => null) as any;
+    if (!valid(body?.settings)) return json({ error: 'Configurações inválidas. Credenciais privadas não são aceitas nesta rota.' }, 400);
+    await env.DB.prepare("INSERT INTO app_settings(setting_key,setting_json,updated_at) VALUES('affiliates',?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(setting_key) DO UPDATE SET setting_json=excluded.setting_json,updated_at=excluded.updated_at")
+      .bind(JSON.stringify(body.settings)).run();
+    return json({ success: true });
+  } catch { return json({ error: 'Não foi possível salvar as configurações afiliadas.' }, 500); }
+};
