@@ -35,10 +35,14 @@ export const GET: APIRoute = async ({ request, locals }) => {
   if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {
     let rows = await env.DB.prepare('SELECT data_json FROM affiliate_products ORDER BY updated_at DESC').all();
-    if (!rows.results?.length && Array.isArray(legacyProducts) && legacyProducts.length) {
-      await env.DB.batch((legacyProducts as Product[]).filter(validProduct).map(p =>
-        env.DB.prepare('INSERT OR IGNORE INTO affiliate_products(slug,data_json,enabled) VALUES(?,?,?)')
-          .bind(p.slug, JSON.stringify(p), p.enabled === false ? 0 : 1)));
+    const marker = await env.DB.prepare("SELECT setting_json FROM app_settings WHERE setting_key='affiliate_products_imported'").first();
+    if (!marker) {
+      const seeds = Array.isArray(legacyProducts) ? (legacyProducts as Product[]).filter(validProduct) : [];
+      await env.DB.batch([
+        ...seeds.map(p => env.DB.prepare('INSERT OR IGNORE INTO affiliate_products(slug,data_json,enabled) VALUES(?,?,?)')
+          .bind(p.slug, JSON.stringify(p), p.enabled === false ? 0 : 1)),
+        env.DB.prepare("INSERT INTO app_settings(setting_key,setting_json) VALUES('affiliate_products_imported','true') ON CONFLICT(setting_key) DO NOTHING"),
+      ]);
       rows = await env.DB.prepare('SELECT data_json FROM affiliate_products ORDER BY updated_at DESC').all();
     }
     const products = (rows.results ?? []).flatMap((r: any) => {
@@ -60,6 +64,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     }
     await env.DB.batch([
       env.DB.prepare('UPDATE affiliate_products SET enabled=0'),
+      env.DB.prepare("INSERT INTO app_settings(setting_key,setting_json) VALUES('affiliate_products_imported','true') ON CONFLICT(setting_key) DO NOTHING"),
       ...body.products.map((p: Product) => env.DB.prepare(
         "INSERT INTO affiliate_products(slug,data_json,enabled,updated_at) VALUES(?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(slug) DO UPDATE SET data_json=excluded.data_json,enabled=excluded.enabled,updated_at=excluded.updated_at"
       ).bind(p.slug, JSON.stringify(p), p.enabled === false ? 0 : 1)),
