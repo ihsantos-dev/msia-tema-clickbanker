@@ -33,7 +33,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
             return json({ success: false, error: 'Informe um título com até 180 caracteres.' }, 400);
         }
 
-        const outlines = resolveOutlines({ ...body, postType: 'informational' });
+        const postType = body.postType === 'commercial' ? 'commercial' : 'informational';
+        const commercialSubType = body.commercialSubType === 'spr' ? 'spr' : 'guia-melhores';
+        if (postType === 'commercial' && !['guia-melhores', 'spr'].includes(commercialSubType)) {
+            return json({ success: false, error: 'Subtipo comercial inválido.' }, 400);
+        }
+        const outlines = resolveOutlines({ ...body, postType });
         if (!outlines?.length || outlines.length > MAX_OUTLINES) {
             return json({ success: false, error: 'Informe de 1 a 12 tópicos para o artigo.' }, 400);
         }
@@ -61,8 +66,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         const content = await generatePostContent(
             title,
             outlines,
-            'informational',
-            undefined,
+            postType,
+            postType === 'commercial' ? commercialSubType : undefined,
             callModel,
             () => undefined,
         );
@@ -71,7 +76,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
             return json({ success: false, error: 'A IA não conseguiu concluir o rascunho. Tente novamente.' }, 502);
         }
 
-        return json({ success: true, title, content, model, status: 'draft' });
+        return json({ success: true, title, slug: typeof body.slug === 'string' ? body.slug.trim() : '', author: typeof body.author === 'string' ? body.author.trim() : '', category: typeof body.category === 'string' ? body.category.trim() : '', content, model, status: 'draft' });
     } catch (error) {
         const message = error instanceof Error ? error.message : 'Erro desconhecido.';
         return json({ success: false, error: message.slice(0, 240) }, 502);
