@@ -2,14 +2,21 @@
 /**
  * EmailPopup.astro — Popup de captura de email (plug-and-play)
  *
- * Lê config de pluginsConfig.json no build-time.
+ * Lê as configurações de newsletter do D1 em tempo de requisição.
  * Se popup.enabled = false, não renderiza nada.
  * Injetado no BaseLayout.astro antes do </body>.
  */
 import { readData } from '../../lib/readData';
+import { readRuntimeSetting } from '../../lib/runtimeSettings';
 
-const pluginsConfig = readData('pluginsConfig.json', {}) as any;
-const popupConfig = pluginsConfig?.emailList?.popup;
+const legacyConfig = readData('pluginsConfig.json', {}) as any;
+const emailList = await readRuntimeSetting<any>(Astro.locals, 'emailList', {
+    brevoListId: legacyConfig?.emailList?.brevoListId || '',
+    popup: legacyConfig?.emailList?.popup || {},
+    sidebar: legacyConfig?.emailList?.sidebar || {},
+    inline: legacyConfig?.emailList?.inline || {},
+});
+const popupConfig = emailList?.popup;
 
 const enabled = popupConfig?.enabled === true;
 
