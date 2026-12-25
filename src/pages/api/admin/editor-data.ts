@@ -3,6 +3,8 @@ import authors from '../../../data/authors.json';
 import categories from '../../../data/categories.json';
 import siteConfig from '../../../data/siteConfig.json';
 import home from '../../../data/home.json';
+import privacy from '../../../data/privacy.json';
+import terms from '../../../data/terms.json';
 import { validateSession } from '../../../lib/auth';
 
 export const prerender = false;
@@ -28,6 +30,15 @@ function validCategories(value: any) {
     (item.description === undefined || (typeof item.description === 'string' && item.description.length <= 1000))
   );
 }
+function validLegal(value: any) {
+  return value && typeof value === 'object' && !Array.isArray(value) &&
+    typeof value.title === 'string' && value.title.length <= 180 &&
+    typeof value.lastUpdated === 'string' && value.lastUpdated.length <= 80 &&
+    Array.isArray(value.content) && value.content.length <= 100 && value.content.every((section: any) =>
+      section && typeof section.title === 'string' && section.title.length <= 180 &&
+      typeof section.text === 'string' && section.text.length <= 12000
+    );
+}
 function validAuthors(value: any) {
   return Array.isArray(value) && value.length <= 300 && value.every(item =>
     item && typeof item === 'object' && typeof item.name === 'string' && item.name.trim().length > 0 &&
@@ -40,12 +51,16 @@ export const GET: APIRoute = async ({ url, request, locals }) => {
   const env = (locals as any).runtime?.env ?? {};
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   const type = url.searchParams.get('type');
-  if (!['authors', 'categories', 'siteConfig', 'home'].includes(type || '')) return json({ error: 'Tipo de conteúdo inválido.' }, 400);
+  if (!['authors', 'categories', 'siteConfig', 'home', 'privacy', 'terms'].includes(type || '')) return json({ error: 'Tipo de conteúdo inválido.' }, 400);
   try {
     if (type === 'siteConfig') return json(siteConfig);
     if (type === 'home') {
       if (!env.DB) return json(home);
       return json(await readSetting(env.DB, 'home', home));
+    }
+    if (type === 'privacy' || type === 'terms') {
+      if (!env.DB) return json(type === 'privacy' ? privacy : terms);
+      return json(await readSetting(env.DB, type, type === 'privacy' ? privacy : terms));
     }
     if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
     const key = type as 'authors' | 'categories';
@@ -63,7 +78,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     const body = await request.json().catch(() => null) as any;
     const type = body?.type;
     const data = body?.data;
-    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : type === 'home' ? (!data || typeof data !== 'object' || Array.isArray(data)) : true) {
+    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : type === 'home' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'privacy' || type === 'terms' ? !validLegal(data) : true) {
       return json({ error: 'Dados inválidos para salvar.' }, 400);
     }
     const serialized = JSON.stringify(data);
