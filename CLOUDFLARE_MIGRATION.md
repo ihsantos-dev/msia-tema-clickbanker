@@ -8,7 +8,7 @@ Este repositório está sendo adaptado do Vercel para Cloudflare em etapas. A br
 - **Workers AI:** geração de texto no Worker por meio do binding `AI`; o modelo padrão pode ser trocado pela variável `AI_TEXT_MODEL`.
 - **D1:** produtos, landing pages, cliques, leads, histórico de sequências, configurações operacionais, redirecionamentos e rate limits.
 - **R2:** imagens e arquivos enviados pelo painel, com acesso público por `/media/*` e upload autenticado pelo painel.
-- **Secrets do Worker:** ADMIN_SECRET, BREVO_API_KEY, CRON_SECRET, GSC_SERVICE_ACCOUNT_JSON e credenciais opcionais de afiliados. Nunca colocar esses valores em arquivos versionados.
+- **Secrets do Worker:** ADMIN_PASSWORD, ADMIN_SESSION_SECRET, BREVO_API_KEY, CRON_SECRET, GSC_SERVICE_ACCOUNT_JSON e credenciais opcionais de afiliados. Nunca colocar esses valores em arquivos versionados.
 - **Cron Triggers:** execução diária das sequências de e-mail pelo handler `scheduled` em `src/worker.ts`, com idempotência persistida em D1.
 - **GitHub:** código e conteúdo público versionado quando isso fizer sentido; nunca leads, histórico de envio ou segredos.
 
@@ -59,7 +59,7 @@ Os dados de inscritos e histórico deixam de ser gravados por esses fluxos em `s
 
 Configurar no ambiente Cloudflare antes de ativar as rotas:
 
-- `ADMIN_SECRET`: segredo usado para validar a sessão administrativa.
+- `ADMIN_PASSWORD`: senha usada somente para autenticar o administrador.\n- `ADMIN_SESSION_SECRET`: segredo aleatório independente, com no mínimo 32 bytes, usado somente para assinar e validar sessões.
 - `GSC_SERVICE_ACCOUNT_JSON` (JSON completo da conta de serviço do Google; nunca salvar no GitHub ou em `pluginsConfig.json`).
 - `BREVO_API_KEY`: Secret da API Brevo.
 - `CRON_SECRET`: Secret exigido no cabeçalho Bearer do endpoint de processamento.
@@ -135,7 +135,7 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 
 ### Segurança operacional adicional
 
-- Login administrativo: a tabela `admin_login_attempts` (migração `0004`) registra tentativas por hash SHA-256 do IP, com janela de 15 minutos e bloqueio após 10 tentativas. O endpoint exige D1 e `ADMIN_SECRET`; sem esses recursos, retorna indisponibilidade em vez de desativar silenciosamente a proteção.
+- Login administrativo: a tabela `admin_login_attempts` (migração `0004`) registra tentativas por hash SHA-256 do IP, com janela de 15 minutos e bloqueio após 10 tentativas. O endpoint exige D1, `ADMIN_PASSWORD` e `ADMIN_SESSION_SECRET` (mínimo 32 bytes); sem esses recursos, retorna indisponibilidade em vez de desativar silenciosamente a proteção.
 - CSRF: requisições mutáveis para `/api/admin` exigem o cabeçalho `Origin` igual à origem da requisição recebida pelo Worker.
 - Cron: o handler agendado não usa mais domínio de exemplo. Exige `SITE_URL` HTTPS real e `CRON_SECRET`; se estiverem ausentes ou inválidos, a execução falha explicitamente sem chamar um destino fictício.
 
@@ -145,4 +145,4 @@ O arquivo `src/data/siteConfig.json` não deve conter domínio, e-mail, telefone
 
 ### Segredo de administração
 
-Nesta versão, `ADMIN_SECRET` é usado tanto como senha de acesso quanto como chave de assinatura das sessões. Configure-o como um valor aleatório de alta entropia (recomendação: pelo menos 32 bytes gerados por gerador criptograficamente seguro), guarde-o somente como Secret no Cloudflare e não reutilize senhas pessoais. Uma futura melhoria deve separar a senha de login da chave de assinatura de sessão.
+A senha e a chave de assinatura são independentes: `ADMIN_PASSWORD` autentica o login; `ADMIN_SESSION_SECRET` assina os cookies de sessão e deve conter pelo menos 32 bytes aleatórios gerados por fonte criptograficamente segura. Configure ambos como Secrets no Cloudflare, nunca os versione e não reutilize senhas pessoais. Ao migrar, defina os dois novos Secrets antes de ativar a versão; sessões antigas serão invalidadas e será necessário entrar novamente.
