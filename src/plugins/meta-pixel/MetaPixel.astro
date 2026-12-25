@@ -9,8 +9,9 @@
  * Se pixelId estiver vazio, não renderiza nada.
  */
 import { readData } from '../../lib/readData';
-
-const pluginsConfig = readData('pluginsConfig.json', {}) as any;
+const { settings } = Astro.props;
+const legacy = readData('pluginsConfig.json', {}) as any;
+const pluginsConfig = settings || legacy;
 const pixelId: string = pluginsConfig?.metaPixel?.pixelId?.trim() || '';
 const requireConsent: boolean = pluginsConfig?.cookieConsent?.enabled !== false;
 ---
