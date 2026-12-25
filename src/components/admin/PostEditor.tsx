@@ -282,6 +282,9 @@ export default function PostEditor({ filePath }: PostEditorProps) {
             setPost(p => ({ ...p, heroImage: finalHeroImage }));
             triggerToast('Artigo salvo no banco de dados!', 'success', 100);
             if (!isEditing) setTimeout(() => { window.location.href = '/admin/posts'; }, 1000);
+            else if (existingSlug !== post.slug) setTimeout(() => {
+                window.location.href = `/admin/posts/edit?file=${encodeURIComponent(`src/content/blog/${post.slug}.md`)}`;
+            }, 500);
         } catch (err: any) {
             setError(err.message); triggerToast(`Erro: ${err.message}`, 'error');
         } finally { setSaving(false); }
