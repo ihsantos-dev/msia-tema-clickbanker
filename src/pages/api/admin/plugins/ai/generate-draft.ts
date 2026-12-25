@@ -1,0 +1,79 @@
+import type { APIRoute } from 'astro';
+import { validateSession } from '../../../../../lib/auth';
+import { generatePostContent, resolveOutlines } from '../../../../../plugins/ai-generator/generate';
+
+export const prerender = false;
+
+const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
+const MAX_TITLE_LENGTH = 180;
+const MAX_OUTLINES = 12;
+
+export const POST: APIRoute = async ({ request, locals }) => {
+    const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+        status,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+
+    try {
+        const env = (locals as any).runtime?.env ?? {};
+        const cookieHeader = request.headers.get('cookie') || '';
+        const session = cookieHeader.split(';').map(part => part.trim()).find(part => part.startsWith('admin_session='))
+            ?.slice('admin_session='.length);
+        let sessionValue = '';
+        try { sessionValue = session ? decodeURIComponent(session) : ''; } catch { return json({ success: false, error: 'Sessão inválida.' }, 401); }
+
+        if (!await validateSession(sessionValue, env.ADMIN_SECRET)) {
+            return json({ success: false, error: 'Não autorizado.' }, 401);
+        }
+        if (!env.AI) return json({ success: false, error: 'Binding Workers AI não configurado neste Worker.' }, 503);
+
+        const body = await request.json() as Record<string, any>;
+        const title = typeof body.title === 'string' ? body.title.trim() : '';
+        if (!title || title.length > MAX_TITLE_LENGTH) {
+            return json({ success: false, error: 'Informe um título com até 180 caracteres.' }, 400);
+        }
+
+        const outlines = resolveOutlines({ ...body, postType: 'informational' });
+        if (!outlines?.length || outlines.length > MAX_OUTLINES) {
+            return json({ success: false, error: 'Informe de 1 a 12 tópicos para o artigo.' }, 400);
+        }
+        if (outlines.some(item => item.text.length > 180)) {
+            return json({ success: false, error: 'Cada tópico deve ter no máximo 180 caracteres.' }, 400);
+        }
+
+        const model = typeof env.AI_TEXT_MODEL === 'string' && env.AI_TEXT_MODEL.trim()
+            ? env.AI_TEXT_MODEL.trim()
+            : DEFAULT_MODEL;
+        const callModel = async (prompt: string): Promise<string> => {
+            const result = await env.AI.run(model, {
+                messages: [
+                    { role: 'system', content: 'Você é um redator profissional em português do Brasil. Escreva conteúdo original, útil, claro e bem estruturado. Não invente estatísticas, estudos, fontes ou fatos. Use Markdown.' },
+                    { role: 'user', content: prompt },
+                ],
+                max_tokens: 1800,
+                temperature: 0.65,
+            });
+            const response = result?.response;
+            if (typeof response !== 'string' || !response.trim()) throw new Error('O modelo não retornou conteúdo.');
+            return response.trim();
+        };
+
+        const content = await generatePostContent(
+            title,
+            outlines,
+            'informational',
+            undefined,
+            callModel,
+            () => undefined,
+        );
+
+        if (!content.trim() || content.includes('Configure a API Key em /admin/ai')) {
+            return json({ success: false, error: 'A IA não conseguiu concluir o rascunho. Tente novamente.' }, 502);
+        }
+
+        return json({ success: true, title, content, model, status: 'draft' });
+    } catch (error) {
+        const message = error instanceof Error ? error.message : 'Erro desconhecido.';
+        return json({ success: false, error: message.slice(0, 240) }, 502);
+    }
+};
