@@ -53,7 +53,7 @@ const currentAuthor = authorsData.find((a: any) => a.id === post.data.author) ||
 };
 
 const categorySlug = post.data.category ? getCategorySlug(post.data.category, allCategories) : '';
-const siteConfig = readData('siteConfig.json', {}) as any;
+// siteConfig já foi carregado no início da rota.
 const postUrl = `${siteConfig.url || Astro.url.origin}/blog/${post.slug}`;
 
 const videoUrl = post.data.videoUrl || '';
