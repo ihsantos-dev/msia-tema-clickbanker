@@ -57,7 +57,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
     const entries = Object.values(zip.files).filter((entry: any) => !entry.dir && entry.name.startsWith('media/'));
     if (entries.length > 1000) return json({ error: 'O backup contém imagens demais.' }, 413);
     const imageItems: Array<{ name: string; key: string; size: number; mime: string; bytes: Uint8Array }> = [];
-    const postBytes = manifest.posts.reduce((sum: number, post: any) => sum + new TextEncoder().encode(post.content).byteLength, 0);
+    const postBytes = manifest.posts.reduce((sum: number, post: any) => sum + post.content.length * 4, 0);
     if (postBytes > 20 * 1024 * 1024) return json({ error: 'O conteúdo dos artigos excede 20 MB.' }, 413);
     let totalSize = postBytes;
     for (const entry of entries as any[]) {
