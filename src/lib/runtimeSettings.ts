@@ -1,7 +1,5 @@
-import type { App } from 'astro';
-
 /** Reads mutable site settings from D1 at request time, with bundled JSON as a migration fallback. */
-export async function readRuntimeSetting<T>(locals: App.Locals, key: string, fallback: T): Promise<T> {
+export async function readRuntimeSetting<T>(locals: any, key: string, fallback: T): Promise<T> {
   const db = ((locals as any).runtime?.env ?? {}).DB;
   if (!db) return fallback;
   try {
