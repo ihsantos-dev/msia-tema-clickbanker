@@ -14,8 +14,19 @@ import { normalizeCategories, getCategorySlug } from '../../lib/categorySlug';
 import { parseVideoUrl } from '../../lib/videoEmbed';
 import { renderShortcodes, hasShortcodes } from '../../lib/shortcodes';
 import type { Product } from '../../lib/products';
-const authorsData = readData('authors.json', []);
-const allCategories = normalizeCategories(readData('categories.json', []));
+const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+let authorsData: any[] = readData('authors.json', []);
+let rawCategories: any = readData('categories.json', []);
+if (runtimeEnv.DB) {
+  try {
+    const rows = await runtimeEnv.DB.prepare("SELECT setting_key,setting_json FROM app_settings WHERE setting_key IN ('authors','categories')").all();
+    for (const row of rows.results || []) {
+      if (row.setting_key === 'authors') authorsData = JSON.parse(row.setting_json);
+      if (row.setting_key === 'categories') rawCategories = JSON.parse(row.setting_json);
+    }
+  } catch { /* Mantém os dados legados se D1 ainda não estiver disponível. */ }
+}
+const allCategories = normalizeCategories(rawCategories);
 const allProducts = readData('products.json', []) as Product[];
 
 const pluginsConfig = readData('pluginsConfig.json', {}) as any;
@@ -26,7 +37,6 @@ const inlinePosition = Number(inlineConfig?.position ?? 3);
 const slug = Astro.params.slug || '';
 const siteConfig = readData('siteConfig.json', {}) as any;
 if (siteConfig.postUrlPrefix !== 'blog') return Astro.redirect(`/${slug}`, 301);
-const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
 let dbPost: any = null;
 if (runtimeEnv.DB && slug) dbPost = await runtimeEnv.DB.prepare('SELECT slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json FROM blog_posts WHERE slug=?').bind(slug).first();
 if (dbPost?.draft === 1) return new Response('Not found', { status: 404 });
