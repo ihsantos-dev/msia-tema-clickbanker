@@ -14,7 +14,6 @@
  * Se credenciais não vierem, retorna erro claro instruindo a preencher os campos manualmente.
  */
 import type { APIRoute } from 'astro';
-import { createHash, createHmac } from 'node:crypto';
 import { validateSession } from '../../../lib/auth';
 
 export const prerender = false;
@@ -42,22 +41,27 @@ function extractAsin(input: string): string | null {
     return m ? m[1].toUpperCase() : null;
 }
 
-// AWS Signature V4 — assinatura manual sem deps externas.
-function sha256(s: string | Buffer): string {
-    return createHash('sha256').update(s).digest('hex');
+// AWS Signature V4 — Web Crypto, compatível com Cloudflare Workers.
+const encoder = new TextEncoder();
+async function sha256(value: string): Promise<string> {
+    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(value));
+    return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
-function hmac(key: string | Buffer, data: string): Buffer {
-    return createHmac('sha256', key).update(data).digest();
+async function hmac(key: string | Uint8Array, data: string): Promise<Uint8Array> {
+    const rawKey = typeof key === 'string' ? encoder.encode(key) : key;
+    const cryptoKey = await crypto.subtle.importKey(
+        'raw', rawKey, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+    );
+    return new Uint8Array(await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(data)));
 }
-
-function signRequest(accessKey: string, secretKey: string, payload: string, ts: string, date: string) {
+async function signRequest(accessKey: string, secretKey: string, payload: string, ts: string, date: string) {
     const canonicalHeaders =
         `content-encoding:amz-1.0\n` +
         `host:${HOST}\n` +
         `x-amz-date:${ts}\n` +
         `x-amz-target:${TARGET}\n`;
     const signedHeaders = 'content-encoding;host;x-amz-date;x-amz-target';
-    const payloadHash = sha256(payload);
+    const payloadHash = await sha256(payload);
 
     const canonicalRequest = [
         'POST',
@@ -73,14 +77,15 @@ function signRequest(accessKey: string, secretKey: string, payload: string, ts: 
         'AWS4-HMAC-SHA256',
         ts,
         scope,
-        sha256(canonicalRequest),
+        await sha256(canonicalRequest),
     ].join('\n');
 
-    const kDate = hmac(`AWS4${secretKey}`, date);
-    const kRegion = hmac(kDate, REGION);
-    const kService = hmac(kRegion, SERVICE);
-    const kSigning = hmac(kService, 'aws4_request');
-    const signature = createHmac('sha256', kSigning).update(stringToSign).digest('hex');
+    const kDate = await hmac(`AWS4${secretKey}`, date);
+    const kRegion = await hmac(kDate, REGION);
+    const kService = await hmac(kRegion, SERVICE);
+    const kSigning = await hmac(kService, 'aws4_request');
+    const signature = Array.from(await hmac(kSigning, stringToSign))
+        .map(b => b.toString(16).padStart(2, '0')).join('');
 
     return `AWS4-HMAC-SHA256 Credential=${accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 }
@@ -132,7 +137,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         const ts = now.toISOString().replace(/[:-]|\.\d{3}/g, ''); // YYYYMMDDTHHMMSSZ
         const date = ts.slice(0, 8);
 
-        const authorization = signRequest(accessKey, secretKey, payload, ts, date);
+        const authorization = await signRequest(accessKey, secretKey, payload, ts, date);
 
         const res = await fetch(`https://${HOST}${URI}`, {
             method: 'POST',
