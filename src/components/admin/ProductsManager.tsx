@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Save, AlertCircle, Loader2, Plus, Trash2, Edit2, Package, X, ExternalLink, Star, MousePointerClick, Upload, Link2 } from 'lucide-react';
 import { triggerToast } from './CmsToaster';
 import { confirmDialog } from './CmsDialog';
-import { githubApi } from '../../lib/adminApi';
 import { normalizeCategories, type CategoryEntry } from '../../lib/categorySlug';
 
 interface Product {
@@ -84,14 +83,11 @@ export default function ProductsManager() {
         if (!res.ok) throw new Error(data.error || 'Erro ao carregar produtos');
         return data.products || [];
       }),
-      githubApi('read', 'src/data/categories.json').catch(() => ({ content: '[]' })),
+      fetch('/api/admin/editor-data?type=categories', { credentials: 'include', cache: 'no-store' }).then(async res => { const data = await res.json(); if (!res.ok) throw new Error(data.error || 'Erro ao carregar categorias'); return data; }),
       loadClicks(),
-    ]).then(([prodList, catRes]) => {
+    ]).then(([prodList, catData]) => {
       setProducts(Array.isArray(prodList) ? prodList : []);
-      try {
-        const cats = JSON.parse(catRes?.content || '[]');
-        setCategories(normalizeCategories(cats));
-      } catch { setCategories([]); }
+      setCategories(normalizeCategories(catData));
     }).catch(err => setError(err.message || 'Erro ao carregar produtos'))
       .finally(() => setLoading(false));
   }, []);
@@ -118,13 +114,6 @@ export default function ProductsManager() {
 
   const ALLOWED_IMG_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
   const MAX_IMG_SIZE = 500 * 1024; // 500 KB
-
-  const fileToBase64 = (file: File): Promise<string> => new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve((reader.result as string).split(',')[1]);
-    reader.onerror = err => reject(err);
-    reader.readAsDataURL(file);
-  });
 
   const handleImageFile = (file: File) => {
     setImageError('');
@@ -172,16 +161,12 @@ export default function ProductsManager() {
       setSaving(true);
       triggerToast('Enviando imagem...', 'progress', 20);
       try {
-        const base64 = await fileToBase64(pendingImageFile);
-        const ext = (pendingImageFile.name.split('.').pop() || 'jpg').toLowerCase();
-        const cleanSlug = finalTemp.slug || slugify(finalTemp.name);
-        const ghPath = `public/uploads/products/${Date.now()}-${cleanSlug}.${ext}`;
-        await githubApi('write', ghPath, {
-          content: base64,
-          isBase64: true,
-          message: `Upload imagem produto ${cleanSlug}`,
-        });
-        finalTemp.image = ghPath.replace(/^public/, ''); // /uploads/products/...
+        const form = new FormData();
+        form.append('file', pendingImageFile);
+        const response = await fetch('/api/admin/media/upload', { method: 'POST', credentials: 'include', body: form });
+        const data = await response.json();
+        if (!response.ok || !data.url) throw new Error(data.error || 'Falha ao enviar imagem para R2.');
+        finalTemp.image = data.url;
       } catch (err: any) {
         triggerToast(`Erro no upload: ${err.message}`, 'error');
         setSaving(false);
