@@ -323,7 +323,7 @@ export default function ImportPage() {
                     ))}
                 </div>
                 <p className="text-xs text-slate-400 mt-3">
-                    Posts com o mesmo slug já existentes serão ignorados. Autores e categorias duplicados também. Imagens são enviadas ao R2 quando o servidor de origem permite; as demais permanecem com a URL original.
+                    Posts com o mesmo slug já existentes serão ignorados. Autores e categorias duplicados também. Até quatro imagens por lote são copiadas para o R2 quando o servidor de origem permite; as demais permanecem com a URL original.
                 </p>
             </div>
 
