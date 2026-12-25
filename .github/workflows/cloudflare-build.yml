@@ -24,5 +24,7 @@ jobs:
         run: npm install --no-audit --no-fund --legacy-peer-deps
       - name: Build Astro
         run: npm run build
+      - name: Exclude Worker bundle from static assets
+        run: printf '_worker.js\\n' > dist/.assetsignore
       - name: Validate Cloudflare Worker bundle
         run: npx wrangler deploy --dry-run --outdir .wrangler/dry-run
