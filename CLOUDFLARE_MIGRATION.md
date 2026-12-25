@@ -36,6 +36,9 @@ As migrações SQL estão em `migrations/`. `0001_initial.sql` cria as tabelas d
 - Configurações gerais do site: editor salva em `app_settings` no D1; logo e favicon usam upload autenticado para R2.
 - Barra promocional: painel e componente público usam `app_settings` no D1.
 - Configurações de Cookie Consent, Custom Code, Google Tag, Meta Pixel, SEO e Social Share usam `app_settings` no D1; componentes públicos leem as opções do D1 em tempo de requisição, com fallback legado sem gravar de volta no JSON.
+- Dashboard administrativo do CMS lê artigos e configurações gerais das APIs D1, sem GitHub Contents API.
+- `readData.ts` usa imports estáticos dos JSONs públicos de fallback; não importa `node:fs` ou `node:path` e não inclui os JSONs operacionais de leads, cliques ou envios.
+- Assinatura AWS SigV4 da Amazon PA-API usa Web Crypto, sem `node:crypto`.
 - Produtos: categorias vêm do D1; imagens do catálogo são enviadas ao R2.
 - Consulta PA-API Amazon: `AMAZON_ACCESS_KEY` e `AMAZON_SECRET_KEY` são lidos somente dos Secrets do Worker; o painel não envia nem persiste essas chaves. O Associate Tag é obtido das configurações D1.
 - CMS de artigos: listagem, criação, edição, renomeação e exclusão por APIs autenticadas usando D1. A busca pública consulta somente artigos publicados no D1 e preserva URLs antigas `/search/{termo}` pelo middleware.
@@ -96,6 +99,7 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 
 - O `database_id` do Wrangler é intencionalmente um placeholder e precisa ser substituído pelo ID real do D1 antes de qualquer deploy.
 - O arquivo `bun.lock` ainda precisa ser regenerado com Bun após a troca de dependências.
+- A validação `wrangler deploy --dry-run` confirmou os bindings declarados (D1, R2, AI e ASSETS); ainda falta validar o runtime e as permissões com recursos reais.
 - O workflow de validação executa `astro build` e `wrangler deploy --dry-run` para validar o bundle Worker; os resultados devem ser conferidos no GitHub Actions para cada novo HEAD antes de merge.
 - As definições de sequências e configurações públicas do remetente já são lidas do D1; a chave Brevo permanece em Secret. Os JSON versionados são apenas fallback inicial.
 - O handler `scheduled` e o Cron `0 8 * * *` já estão declarados no Worker; `CRON_SECRET`, D1 e Brevo precisam estar provisionados antes de ativar em produção.
