@@ -8,7 +8,7 @@ Este repositório está sendo adaptado do Vercel para Cloudflare em etapas. A br
 - **Workers AI:** geração de texto no Worker por meio do binding `AI`; o modelo padrão pode ser trocado pela variável `AI_TEXT_MODEL`.
 - **D1:** produtos, landing pages, cliques, leads, histórico de sequências, configurações operacionais, redirecionamentos e rate limits.
 - **R2:** imagens e arquivos enviados pelo painel, com acesso público por `/media/*` e upload autenticado pelo painel.
-- **Secrets do Worker:** ADMIN_SECRET, BREVO_API_KEY, CRON_SECRET, credenciais OpenAI/Pexels, Google e chaves de afiliados. Nunca colocar esses valores em arquivos versionados.
+- **Secrets do Worker:** ADMIN_SECRET, BREVO_API_KEY, CRON_SECRET, GSC_SERVICE_ACCOUNT_JSON e credenciais opcionais de afiliados. Nunca colocar esses valores em arquivos versionados.
 - **Cron Triggers:** execução diária das sequências de e-mail pelo handler `scheduled` em `src/worker.ts`, com idempotência persistida em D1.
 - **GitHub:** código e conteúdo público versionado quando isso fizer sentido; nunca leads, histórico de envio ou segredos.
 
@@ -130,4 +130,4 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 - Não usar GitHub Contents API como banco para e-mails ou dados pessoais.
 - Não migrar automaticamente dados pessoais de arquivos versionados para produção sem revisão e autorização.
 - Não inserir tokens, service-account JSON ou chaves em `pluginsConfig.json`.
-- O deploy permanece bloqueado enquanto importação/exportação ZIP e WordPress estiverem pausadas e antes de validar o runtime Cloudflare com os recursos reais.
+- O deploy permanece bloqueado até substituir os placeholders, provisionar D1/R2, aplicar as migrações e validar o runtime Cloudflare com os recursos reais.
