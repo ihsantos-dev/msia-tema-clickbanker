@@ -40,6 +40,31 @@ function validLegal(value: any) {
       typeof section.text === 'string' && section.text.length <= 12000
     );
 }
+
+function validMenu(value: any) {
+  return value && typeof value === 'object' && Array.isArray(value.items) && value.items.length <= 40 &&
+    value.items.every((item: any) => {
+      if (!item || typeof item.label !== 'string' || !item.label.trim() || item.label.length > 80 ||
+          typeof item.href !== 'string' || !item.href.trim() || item.href.length > 500) return false;
+      const href = item.href.trim();
+      if (href.startsWith('/') && !href.startsWith('//') && !href.includes('\\\\')) return true;
+      try {
+        const parsed = new URL(href);
+        return parsed.protocol === 'https:' && !parsed.username && !parsed.password;
+      } catch { return false; }
+    });
+}
+function validSiteConfig(value: any) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  if (value.name !== undefined && (typeof value.name !== 'string' || value.name.length > 120)) return false;
+  if (value.description !== undefined && (typeof value.description !== 'string' || value.description.length > 500)) return false;
+  if (value.url !== undefined) {
+    try { const u = new URL(value.url); if (u.protocol !== 'https:' || u.username || u.password) return false; }
+    catch { return false; }
+  }
+  if (value.theme?.primary !== undefined && !/^#[0-9a-fA-F]{6}$/.test(value.theme.primary)) return false;
+  return true;
+}
 function validAuthors(value: any) {
   return Array.isArray(value) && value.length <= 300 && value.every(item =>
     item && typeof item === 'object' && typeof item.name === 'string' && item.name.trim().length > 0 &&
@@ -80,7 +105,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     const body = await request.json().catch(() => null) as any;
     const type = body?.type;
     const data = body?.data;
-    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : type === 'home' || type === 'siteConfig' || type === 'menu' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'privacy' || type === 'terms' ? !validLegal(data) : true) {
+    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : type === 'home' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'siteConfig' ? !validSiteConfig(data) : type === 'menu' ? !validMenu(data) : type === 'privacy' || type === 'terms' ? !validLegal(data) : true) {
       return json({ error: 'Dados inválidos para salvar.' }, 400);
     }
     const serialized = JSON.stringify(data);
