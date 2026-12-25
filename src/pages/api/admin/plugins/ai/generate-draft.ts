@@ -27,7 +27,19 @@ export const POST: APIRoute = async ({ request, locals }) => {
         }
         if (!env.AI) return json({ success: false, error: 'Binding Workers AI não configurado neste Worker.' }, 503);
 
-        const body = await request.json() as Record<string, any>;
+        const origin = request.headers.get('origin');
+        if (origin && origin !== new URL(request.url).origin) {
+            return json({ success: false, error: 'Origem da solicitação inválida.' }, 403);
+        }
+        const contentLength = Number(request.headers.get('content-length') || 0);
+        if (contentLength > 64 * 1024) return json({ success: false, error: 'Solicitação muito grande.' }, 413);
+
+        let body: Record<string, any>;
+        try {
+            body = await request.json() as Record<string, any>;
+        } catch {
+            return json({ success: false, error: 'Corpo JSON inválido.' }, 400);
+        }
         const title = typeof body.title === 'string' ? body.title.trim() : '';
         if (!title || title.length > MAX_TITLE_LENGTH) {
             return json({ success: false, error: 'Informe um título com até 180 caracteres.' }, 400);
@@ -38,6 +50,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
         if (postType === 'commercial' && !['guia-melhores', 'spr'].includes(commercialSubType)) {
             return json({ success: false, error: 'Subtipo comercial inválido.' }, 400);
         }
+        if (typeof body.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.slug.trim()) || body.slug.length > 180) {
+            return json({ success: false, error: 'Informe um slug válido.' }, 400);
+        }
+        if (typeof body.author !== 'string' || !body.author.trim() || body.author.length > 120 ||
+            typeof body.category !== 'string' || !body.category.trim() || body.category.length > 120) {
+            return json({ success: false, error: 'Autor e categoria são obrigatórios.' }, 400);
+        }
+
         const outlines = resolveOutlines({ ...body, postType });
         if (!outlines?.length || outlines.length > MAX_OUTLINES) {
             return json({ success: false, error: 'Informe de 1 a 12 tópicos para o artigo.' }, 400);
@@ -49,7 +69,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
         const model = typeof env.AI_TEXT_MODEL === 'string' && env.AI_TEXT_MODEL.trim()
             ? env.AI_TEXT_MODEL.trim()
             : DEFAULT_MODEL;
+        let modelFailure = '';
         const callModel = async (prompt: string): Promise<string> => {
+            try {
             const result = await env.AI.run(model, {
                 messages: [
                     { role: 'system', content: 'Você é um redator profissional em português do Brasil. Escreva conteúdo original, útil, claro e bem estruturado. Não invente estatísticas, estudos, fontes ou fatos. Use Markdown.' },
@@ -61,6 +83,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
             const response = result?.response;
             if (typeof response !== 'string' || !response.trim()) throw new Error('O modelo não retornou conteúdo.');
             return response.trim();
+            } catch (error) {
+                modelFailure = error instanceof Error ? error.message : 'Falha na chamada ao modelo.';
+                throw error;
+            }
         };
 
         const content = await generatePostContent(
@@ -72,6 +98,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
             () => undefined,
         );
 
+        if (modelFailure) {
+            return json({ success: false, error: 'A geração foi interrompida porque o modelo de IA falhou. Nenhum artigo foi salvo ou publicado. Tente novamente mais tarde.' }, 502);
+        }
         if (!content.trim() || content.includes('Configure a API Key em /admin/ai')) {
             return json({ success: false, error: 'A IA não conseguiu concluir o rascunho. Tente novamente.' }, 502);
         }
