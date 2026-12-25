@@ -157,6 +157,31 @@ export default function PostEditor({ filePath }: PostEditorProps) {
         import('react-quill-new/dist/quill.snow.css' as any);
     }, []);
 
+    // Recebe o rascunho gerado pela IA uma única vez e o converte para HTML do editor.
+    useEffect(() => {
+        try {
+            const stored = sessionStorage.getItem('clickbanker_ai_draft');
+            if (!stored) return;
+            sessionStorage.removeItem('clickbanker_ai_draft');
+            const draft = JSON.parse(stored);
+            if (!draft || typeof draft.title !== 'string' || typeof draft.content !== 'string') return;
+            Promise.resolve(marked.parse(draft.content)).then((html) => {
+                setPost(current => ({
+                    ...current,
+                    title: draft.title,
+                    slug: typeof draft.slug === 'string' ? draft.slug : '',
+                    author: typeof draft.author === 'string' ? draft.author : '',
+                    category: typeof draft.category === 'string' ? draft.category : '',
+                    content: String(html),
+                    draft: true,
+                    description: current.description || draft.title,
+                }));
+            });
+        } catch {
+            setError('Não foi possível carregar o rascunho gerado pela IA.');
+        }
+    }, []);
+
     useEffect(() => {
         const loadData = async () => {
             try {
