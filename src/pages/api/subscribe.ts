@@ -68,9 +68,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return json({ success: true, message: 'Você já está inscrito!' });
     }
 
-    const emailConfig = (pluginsConfig as any)?.emailList ?? {};
     const brevoKey = env.BREVO_API_KEY;
-    const listId = Number(env.BREVO_LIST_ID);
+    const listId = Number(env.BREVO_LIST_ID || (pluginsConfig as any)?.emailList?.brevoListId);
     if (brevoKey && Number.isInteger(listId) && listId > 0) {
       await addContact(brevoKey, email, listId, name || undefined).catch(() => null);
     }
