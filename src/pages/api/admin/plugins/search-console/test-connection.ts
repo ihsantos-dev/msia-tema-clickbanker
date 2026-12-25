@@ -10,7 +10,8 @@ import { parseServiceAccountJson, getAccessToken, verifySiteAccess } from '../..
 
 export const prerender = false;
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, locals }) => {
+    const env = (locals as any).runtime?.env ?? {};
     try {
         const cookieHeader = request.headers.get('cookie') || '';
         const cookies = Object.fromEntries(
@@ -19,17 +20,16 @@ export const POST: APIRoute = async ({ request }) => {
                 return [k, decodeURIComponent(v.join('='))];
             })
         );
-        if (!await validateSession(cookies['admin_session'])) {
+        if (!await validateSession(cookies['admin_session'], env.ADMIN_SECRET)) {
             return new Response(JSON.stringify({ success: false, message: 'Não autorizado.' }), {
                 status: 401, headers: { 'Content-Type': 'application/json' },
             });
         }
 
-        const { serviceAccountJson, siteUrl } = await request.json();
-
-        if (!serviceAccountJson?.trim()) {
-            return new Response(JSON.stringify({ success: false, message: 'Cole o JSON do service account antes de testar.' }), {
-                status: 400, headers: { 'Content-Type': 'application/json' },
+        const { siteUrl } = await request.json();
+        if (typeof env.GSC_SERVICE_ACCOUNT_JSON !== 'string' || !env.GSC_SERVICE_ACCOUNT_JSON.trim()) {
+            return new Response(JSON.stringify({ success: false, message: 'Configure o Secret GSC_SERVICE_ACCOUNT_JSON na Cloudflare antes de testar.' }), {
+                status: 503, headers: { 'Content-Type': 'application/json' },
             });
         }
         if (!siteUrl?.trim()) {
@@ -38,7 +38,7 @@ export const POST: APIRoute = async ({ request }) => {
             });
         }
 
-        const credentials = parseServiceAccountJson(serviceAccountJson);
+        const credentials = parseServiceAccountJson(env.GSC_SERVICE_ACCOUNT_JSON);
         const token = await getAccessToken(credentials);
         const permissionLevel = await verifySiteAccess(siteUrl.trim(), token);
 
