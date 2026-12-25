@@ -20,7 +20,7 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 export const POST: APIRoute = async ({ request, locals }) => {
     try {
         const env = (locals as any).runtime?.env ?? {};
-        if (!env.ADMIN_SECRET || !env.DB) return json({ error: 'Login indisponível: configure ADMIN_SECRET e D1.' }, 503);
+        if (!env.ADMIN_PASSWORD || !env.ADMIN_SESSION_SECRET || new TextEncoder().encode(env.ADMIN_SESSION_SECRET).byteLength < 32 || !env.DB) return json({ error: 'Login indisponível: configure ADMIN_PASSWORD, ADMIN_SESSION_SECRET e D1.' }, 503);
 
         const raw = await request.text();
         if (new TextEncoder().encode(raw).byteLength > 2048) return json({ error: 'Requisição muito grande.' }, 413);
@@ -51,7 +51,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
             return json({ error: 'Muitas tentativas. Aguarde 15 minutos antes de tentar novamente.' }, 429);
         }
 
-        const session = await createSession(payload.password, env.ADMIN_SECRET);
+        const session = await createSession(payload.password, env.ADMIN_PASSWORD, env.ADMIN_SESSION_SECRET);
         if (!session) return json({ error: 'Senha incorreta.' }, 401);
 
         await env.DB.prepare('DELETE FROM admin_login_attempts WHERE ip_hash = ?').bind(ipHash).run();
