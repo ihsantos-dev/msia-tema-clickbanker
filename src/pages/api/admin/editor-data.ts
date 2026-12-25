@@ -68,6 +68,28 @@ function validSiteConfig(value: any) {
   if (value.theme?.primary !== undefined && !/^#[0-9a-fA-F]{6}$/.test(value.theme.primary)) return false;
   return true;
 }
+function validEmailList(value: any) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  if (value.brevoListId !== undefined && (typeof value.brevoListId !== 'string' || value.brevoListId.length > 80)) return false;
+  const validText = (v: any, max: number) => v === undefined || (typeof v === 'string' && v.length <= max);
+  const popup = value.popup;
+  const sidebar = value.sidebar;
+  const inline = value.inline;
+  if (!popup || typeof popup !== 'object' || Array.isArray(popup) ||
+      ![true, false].includes(popup.enabled) ||
+      !validText(popup.headline, 160) || !validText(popup.subheadline, 500) ||
+      !['delay', 'scroll'].includes(popup.triggerType) ||
+      !Number.isFinite(popup.triggerValue) || popup.triggerValue < 0 || popup.triggerValue > 3600 ||
+      typeof popup.showOnce !== 'boolean') return false;
+  if (!sidebar || typeof sidebar !== 'object' || Array.isArray(sidebar) ||
+      typeof sidebar.enabled !== 'boolean' ||
+      !validText(sidebar.headline, 160) || !validText(sidebar.subheadline, 500)) return false;
+  if (!inline || typeof inline !== 'object' || Array.isArray(inline) ||
+      typeof inline.enabled !== 'boolean' ||
+      !validText(inline.headline, 160) || !validText(inline.subheadline, 500) ||
+      !Number.isInteger(inline.position) || inline.position < 1 || inline.position > 30) return false;
+  return true;
+}
 function validAuthors(value: any) {
   return Array.isArray(value) && value.length <= 300 && value.every(item =>
     item && typeof item === 'object' && typeof item.name === 'string' && item.name.trim().length > 0 &&
@@ -123,7 +145,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     const body = await request.json().catch(() => null) as any;
     const type = body?.type;
     const data = body?.data;
-    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : type === 'home' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'siteConfig' ? !validSiteConfig(data) : type === 'menu' ? !validMenu(data) : type === 'privacy' || type === 'terms' ? !validLegal(data) : type === 'sobre' || type === 'contato' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'adsense' ? (!data || typeof data !== 'object' || Array.isArray(data) || (data.publisherId !== undefined && (typeof data.publisherId !== 'string' || data.publisherId.length > 80 || (data.publisherId !== '' && !/^ca-pub-[0-9]{8,30}$/.test(data.publisherId))))) : type === 'emailList' ? (!data || typeof data !== 'object' || Array.isArray(data) || (data.brevoListId !== undefined && (typeof data.brevoListId !== 'string' || data.brevoListId.length > 80)) || !['popup','sidebar','inline'].every(key => data[key] && typeof data[key] === 'object' && !Array.isArray(data[key]))) : true) {
+    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : type === 'home' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'siteConfig' ? !validSiteConfig(data) : type === 'menu' ? !validMenu(data) : type === 'privacy' || type === 'terms' ? !validLegal(data) : type === 'sobre' || type === 'contato' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'adsense' ? (!data || typeof data !== 'object' || Array.isArray(data) || (data.publisherId !== undefined && (typeof data.publisherId !== 'string' || data.publisherId.length > 80 || (data.publisherId !== '' && !/^ca-pub-[0-9]{8,30}$/.test(data.publisherId))))) : type === 'emailList' ? !validEmailList(data) : true) {
       return json({ error: 'Dados inválidos para salvar.' }, 400);
     }
     const serialized = JSON.stringify(data);
