@@ -80,13 +80,19 @@ export const GET: APIRoute = async ({ url, request, locals }) => {
   const env = (locals as any).runtime?.env ?? {};
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   const type = url.searchParams.get('type');
-  if (!['authors', 'categories', 'siteConfig', 'menu', 'home', 'privacy', 'terms', 'sobre', 'contato', 'adsense'].includes(type || '')) return json({ error: 'Tipo de conteúdo inválido.' }, 400);
+  if (!['authors', 'categories', 'siteConfig', 'menu', 'home', 'privacy', 'terms', 'sobre', 'contato', 'adsense', 'emailList'].includes(type || '')) return json({ error: 'Tipo de conteúdo inválido.' }, 400);
   try {
     if (type === 'siteConfig') return env.DB ? json(await readSetting(env.DB, 'siteConfig', siteConfig)) : json(siteConfig);
     if (type === 'menu') return env.DB ? json(await readSetting(env.DB, 'menu', menu)) : json(menu);
     if (type === 'home') {
       if (!env.DB) return json(home);
       return json(await readSetting(env.DB, 'home', home));
+    }
+    if (type === 'emailList') {
+      const legacy = (pluginsConfig as any)?.emailList || {};
+      const fallback = { brevoListId: legacy.brevoListId || '', popup: legacy.popup || {}, sidebar: legacy.sidebar || {}, inline: legacy.inline || {} };
+      if (!env.DB) return json(fallback);
+      return json(await readSetting(env.DB, 'emailList', fallback));
     }
     if (type === 'adsense') {
       const fallback = (pluginsConfig as any)?.adsense || {};
@@ -117,7 +123,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     const body = await request.json().catch(() => null) as any;
     const type = body?.type;
     const data = body?.data;
-    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : type === 'home' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'siteConfig' ? !validSiteConfig(data) : type === 'menu' ? !validMenu(data) : type === 'privacy' || type === 'terms' ? !validLegal(data) : type === 'sobre' || type === 'contato' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'adsense' ? (!data || typeof data !== 'object' || Array.isArray(data) || (data.publisherId !== undefined && (typeof data.publisherId !== 'string' || data.publisherId.length > 80 || (data.publisherId !== '' && !/^ca-pub-[0-9]{8,30}$/.test(data.publisherId))))) : true) {
+    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : type === 'home' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'siteConfig' ? !validSiteConfig(data) : type === 'menu' ? !validMenu(data) : type === 'privacy' || type === 'terms' ? !validLegal(data) : type === 'sobre' || type === 'contato' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'adsense' ? (!data || typeof data !== 'object' || Array.isArray(data) || (data.publisherId !== undefined && (typeof data.publisherId !== 'string' || data.publisherId.length > 80 || (data.publisherId !== '' && !/^ca-pub-[0-9]{8,30}$/.test(data.publisherId))))) : type === 'emailList' ? (!data || typeof data !== 'object' || Array.isArray(data) || (data.brevoListId !== undefined && (typeof data.brevoListId !== 'string' || data.brevoListId.length > 80)) || !['popup','sidebar','inline'].every(key => data[key] && typeof data[key] === 'object' && !Array.isArray(data[key]))) : true) {
       return json({ error: 'Dados inválidos para salvar.' }, 400);
     }
     const serialized = JSON.stringify(data);
