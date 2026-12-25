@@ -43,7 +43,8 @@ export const GET: APIRoute = async ({ url, request, locals }) => {
   try {
     if (type === 'siteConfig') return json(siteConfig);
     if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
-    const data = await readSetting(env.DB, type, type === 'authors' ? authors : categories);
+    const key = type as 'authors' | 'categories';
+    const data = await readSetting(env.DB, key, key === 'authors' ? authors : categories);
     return json(data);
   } catch {
     return json({ error: 'Não foi possível carregar os dados auxiliares do editor.' }, 500);
