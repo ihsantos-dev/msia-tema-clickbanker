@@ -13,7 +13,7 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 
 export const GET: APIRoute = async ({ request, locals }) => {
   const env = (locals as any).runtime?.env ?? {};
-  if (!await validateSession(getCookie(request, 'admin_session'), env.ADMIN_SECRET)) {
+  if (!await validateSession(getCookie(request, 'admin_session'), env.ADMIN_SESSION_SECRET)) {
     return json({ error: 'Não autorizado.' }, 401);
   }
   // O deploy é executado pelo pipeline de CI/CD do GitHub Actions, não por Deploy Hook da Vercel.
@@ -28,7 +28,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
 
 export const POST: APIRoute = async ({ request, locals }) => {
   const env = (locals as any).runtime?.env ?? {};
-  if (!await validateSession(getCookie(request, 'admin_session'), env.ADMIN_SECRET)) {
+  if (!await validateSession(getCookie(request, 'admin_session'), env.ADMIN_SESSION_SECRET)) {
     return json({ error: 'Não autorizado.' }, 401);
   }
   return json({
