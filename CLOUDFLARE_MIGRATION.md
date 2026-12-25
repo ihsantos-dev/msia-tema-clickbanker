@@ -38,7 +38,7 @@ As migrações SQL estão em `migrations/`. `0001_initial.sql` cria as tabelas d
 - Configurações de Cookie Consent, Custom Code, Google Tag, Meta Pixel, SEO e Social Share usam `app_settings` no D1; componentes públicos leem as opções do D1 em tempo de requisição, com fallback legado sem gravar de volta no JSON.
 - Produtos: categorias vêm do D1; imagens do catálogo são enviadas ao R2.
 - Consulta PA-API Amazon: `AMAZON_ACCESS_KEY` e `AMAZON_SECRET_KEY` são lidos somente dos Secrets do Worker; o painel não envia nem persiste essas chaves. O Associate Tag é obtido das configurações D1.
-- CMS de artigos: listagem, criação, edição, renomeação e exclusão por APIs autenticadas usando D1.
+- CMS de artigos: listagem, criação, edição, renomeação e exclusão por APIs autenticadas usando D1. A busca pública consulta somente artigos publicados no D1 e preserva URLs antigas `/search/{termo}` pelo middleware.
 - Autores, categorias, textos da página inicial, páginas Sobre e Contato, política de privacidade e termos de uso: leitura e gravação em `app_settings` no D1, com fallback/importação inicial dos JSONs legados. As páginas públicas de artigos, categorias, home e documentos legais consultam esses dados no D1. Fotos de autores são enviadas para R2. O editor salva o conteúdo e metadados em `blog_posts`; artigos publicados no D1 são lidos pelas páginas públicas de artigo, home, arquivo e categorias.
 - Upload de capa e imagens inline: envio autenticado para o bucket R2 `clickbanker-uploads`; arquivos são servidos em `/media/*` com cache imutável e validação de tipo/tamanho.
 - Redirecionamento afiliado `/go/{slug}`: consulta produtos e registra cliques em D1.
@@ -101,7 +101,7 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 - O agendamento Cron Trigger ainda precisa ser configurado na infraestrutura Cloudflare.
 - API genérica `/api/admin/github` desativada (HTTP 410); as telas migradas usam endpoints tipados D1/R2.
 - Importação ZIP, exportação ZIP e importador WordPress foram bloqueados temporariamente com respostas explícitas (HTTP 503) e os controles do painel foram desativados para impedir gravação em filesystem/GitHub durante a migração. Precisam ser reimplementados sobre D1/R2 antes de voltar ao painel.
-- Deploy manual via Vercel removido; o pipeline de GitHub Actions é o provedor de build/deploy planejado. O painel informa onde acompanhar as Actions; o endpoint de deploy não aciona mais hooks Vercel.
+- Configuração `vercel.json` removida após migrar o cron para Cloudflare Scheduled Handler e o rewrite de busca para middleware Astro. O deploy manual via Vercel foi removido; o pipeline de GitHub Actions é o provedor de build/deploy planejado. O painel informa onde acompanhar as Actions; o endpoint de deploy não aciona mais hooks Vercel.
 - Ainda é necessário auditar/remover os módulos utilitários antigos `src/lib/repoIo.ts`, `src/lib/adminApi.ts` e `src/plugins/_server.ts`, além de conferir qualquer consumidor residual. O painel Search Console foi atualizado para usar D1 + Secret Cloudflare; a assinatura JWT foi migrada para Web Crypto.
 - A geração com Workers AI cria rascunhos; o editor salva artigos em D1. As rotas públicas consultam artigos publicados em D1 e preservam fallback para conteúdo legado.
 - O workflow `Validate Cloudflare build` executa `npm install` e `npm run build` em pushes da branch e pull requests para `main`.
