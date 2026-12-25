@@ -16,7 +16,7 @@ Este repositório está sendo adaptado do Vercel para Cloudflare em etapas. A br
 
 O Wrangler declara o binding `AI` e a variável `AI_TEXT_MODEL`. O modelo padrão inicial é `@cf/google/gemma-4-26b-a4b-it`; confirme disponibilidade e cota na conta antes de ativar o Worker.
 
-A rota autenticada `POST /api/admin/plugins/ai/generate-draft` recebe título e tópicos, gera o artigo em português e devolve Markdown como rascunho. Ela não publica nem grava o artigo: a integração com o editor/CMS e a persistência em D1/R2 dependem da migração do modelo de posts, que ainda não foi concluída. A rota valida a sessão usando o Secret `ADMIN_SECRET`.
+A rota autenticada `POST /api/admin/plugins/ai/generate-draft` recebe os dados do formulário administrativo, gera artigos informacionais ou comerciais em português e devolve Markdown. O componente `AIPostGenerator` exibe o resultado em uma área editável e permite copiá-lo. O rascunho permanece no navegador: não é salvo no CMS nem publicado. A persistência em D1/R2 depende da migração do modelo de posts, ainda pendente. A rota valida a sessão usando o Secret `ADMIN_SECRET`, confere a origem quando o cabeçalho está presente, limita o corpo da requisição e rejeita o resultado quando alguma chamada ao modelo falha.
 
 Workers AI tem uma franquia diária compartilhada de 10.000 Neurons; excedentes exigem plano Workers Paid e são cobrados conforme a tabela vigente. Não há geração de imagens habilitada nesta etapa. Imagens devem ser tratadas separadamente, com orçamento e armazenamento R2 definidos antes da integração.
 
@@ -79,7 +79,8 @@ A renomeação de categorias ainda permanece pendente e continua dependente do m
 - As definições de sequências e alguns dados de remetente ainda são importados dos JSON versionados no build; a migração dessas configurações para D1 é uma etapa futura.
 - O agendamento Cron Trigger ainda precisa ser configurado na infraestrutura Cloudflare.
 - Outros módulos e plugins ainda contêm dependências de filesystem/Vercel e precisam ser migrados para D1/R2.
-- O editor ainda não consome a resposta da rota de geração de rascunho; a persistência de posts em D1 e a integração da interface permanecem pendentes.
+- A integração inicial com o gerador administrativo está concluída: gera e apresenta um rascunho editável, sem salvar/publicar. A persistência de posts em D1 e a integração com o editor final de posts continuam pendentes.
+- O workflow `Validate Cloudflare build` foi adicionado para executar `npm install` e `npm run build` em pushes da branch e pull requests para `main`; confirmar o primeiro resultado do GitHub Actions antes de considerar a validação concluída.
 - A geração de imagens não está habilitada nesta etapa.
 - Nenhuma migração de dados pessoais legados foi executada.
 - Este PR não é deployável nem deve ser publicado.
