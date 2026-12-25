@@ -15,19 +15,29 @@ import ReviewSchema from '../components/ui/ReviewSchema.astro';
 import PostVideo from '../components/ui/PostVideo.astro';
 import { parseVideoUrl } from '../lib/videoEmbed';
 
-export async function getStaticPaths() {
-  const siteConfig = readData('siteConfig.json', {}) as any;
-  // Quando aluno escolheu prefixo /blog, esta rota nao gera (evita duplicacao com /blog/[slug]).
-  if (siteConfig?.postUrlPrefix === 'blog') return [];
-  const posts = await getCollection('blog', ({ data }) => data.draft !== true);
-  return posts.map((post: any) => ({
-    params: { slug: post.slug ?? post.id },
-    props: { post },
-  }));
+const slug = Astro.params.slug || '';
+const siteConfig = readData('siteConfig.json', {}) as any;
+if (siteConfig?.postUrlPrefix === 'blog') return Astro.redirect(`/blog/${slug}`, 301);
+const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+let dbPost: any = null;
+if (runtimeEnv.DB && slug) {
+  dbPost = await runtimeEnv.DB.prepare('SELECT slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json FROM blog_posts WHERE slug=?').bind(slug).first();
 }
-
-const { post } = Astro.props;
-const { Content } = await post.render();
+if (dbPost?.draft === 1) return new Response('Not found', { status: 404 });
+const legacyPosts = await getCollection('blog', ({ data }) => data.draft !== true);
+const legacyPost = legacyPosts.find((item: any) => (item.slug ?? item.id) === slug);
+if (!dbPost && !legacyPost) return new Response('Not found', { status: 404 });
+const metadata = dbPost ? JSON.parse(dbPost.metadata_json || '{}') : {};
+const post: any = dbPost ? {
+  slug: dbPost.slug, id: dbPost.slug, body: dbPost.content_html,
+  data: { title: dbPost.title, description: dbPost.description, pubDate: dbPost.pub_date,
+    updatedDate: dbPost.updated_date, heroImage: dbPost.hero_image, category: dbPost.category,
+    author: dbPost.author, draft: false, productSlug: metadata.productSlug,
+    comparedProductSlugs: metadata.comparedProductSlugs || [], featuredProductSlugs: metadata.featuredProductSlugs || [],
+    affiliate: metadata.affiliate !== false, videoUrl: metadata.videoUrl, videoPosition: metadata.videoPosition }
+} : legacyPost;
+let Content: any = null;
+if (!dbPost && legacyPost) Content = (await legacyPost.render()).Content;
 const data = post.data;
 
 const siteConfig = readData('siteConfig.json');
@@ -209,8 +219,10 @@ const videoPosition = data.videoPosition || 'after-hero';
           <div class="prose-msia max-w-none">
             {processedHtml ? (
               <Fragment set:html={processedHtml} />
-            ) : (
+            ) : Content ? (
               <Content />
+            ) : (
+              <Fragment set:html={rawBody} />
             )}
           </div>
 
