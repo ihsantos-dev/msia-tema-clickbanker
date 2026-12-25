@@ -1,8 +1,8 @@
 ---
 import { readData } from '../../lib/readData';
+import { readRuntimeSetting } from '../../lib/runtimeSettings';
 
-const promo = readData('promoBar.json', { enabled: false }) as any;
-const products = readData('products.json', []) as any[];
+const promo = await readRuntimeSetting(Astro.locals, 'promoBar', readData('promoBar.json', { enabled: false })) as any;
 
 const enabled = !!promo?.enabled;
 const link = promo?.productSlug
