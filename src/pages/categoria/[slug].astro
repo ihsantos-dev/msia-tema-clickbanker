@@ -11,28 +11,29 @@ import {
   type CategoryEntry,
 } from '../../lib/categorySlug';
 
-export async function getStaticPaths() {
-  const rawCats = readData('categories.json', []);
-  const registered = normalizeCategories(rawCats);
-  const allPosts = await getCollection('blog', ({ data }) => data.draft !== true);
-  const postCats = [...new Set(allPosts.map((p: any) => p.data.category).filter(Boolean))];
-  const orphans = collectOrphanCategories(postCats, registered);
-  const all: CategoryEntry[] = [...registered, ...orphans];
-  return all.map((entry) => ({
-    params: { slug: entry.slug },
-    props: { entry },
-  }));
+const rawCats = readData('categories.json', []);
+const registered = normalizeCategories(rawCats);
+const legacyPosts = await getCollection('blog', ({ data }) => data.draft !== true);
+const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+let storedPosts: any[] = [];
+if (runtimeEnv.DB) {
+  try {
+    const result = await runtimeEnv.DB.prepare("SELECT slug,title,description,pub_date,hero_image,category,author FROM blog_posts WHERE draft=0 ORDER BY pub_date DESC LIMIT 500").all();
+    storedPosts = (result.results || []).map((row: any) => ({
+      slug: row.slug, id: row.slug, body: '',
+      data: { title: row.title, description: row.description, pubDate: row.pub_date, heroImage: row.hero_image, category: row.category, author: row.author },
+    }));
+  } catch { /* Mantém os artigos legados até a migração D1 estar aplicada. */ }
 }
-
-const { entry } = Astro.props as { entry: CategoryEntry };
-const allPosts = await getCollection('blog', ({ data }) => data.draft !== true);
+const allPosts: any[] = [...storedPosts, ...legacyPosts.filter((post: any) => !storedPosts.some(row => row.slug === (post.slug ?? post.id)))];
+const postCats = [...new Set(allPosts.map((p: any) => p.data.category).filter(Boolean))];
+const orphans = collectOrphanCategories(postCats, registered);
+const all: CategoryEntry[] = [...registered, ...orphans];
+const entry = all.find(item => item.slug === Astro.params.slug);
+if (!entry) return new Response('Not found', { status: 404 });
 const posts = allPosts
   .filter((p: any) => categoryMatches(p.data.category, entry))
-  .sort((a: any, b: any) => {
-    const da = new Date(a.data.pubDate || a.data.date || 0).getTime();
-    const db = new Date(b.data.pubDate || b.data.date || 0).getTime();
-    return db - da;
-  });
+  .sort((a: any, b: any) => new Date(b.data.pubDate || 0).getTime() - new Date(a.data.pubDate || 0).getTime());
 
 const catColor = colorForCategory(entry.name);
 ---
