@@ -40,19 +40,16 @@ export default function PostsManager({ legacyPosts = [] }: { legacyPosts?: any[]
             if (authRes.ok) { const parsed = await authRes.json(); if (Array.isArray(parsed)) setAuthors(parsed); }
             const allCategories = new Set<string>();
             if (catRes.ok) normalizeCategories(await catRes.json()).forEach(c => allCategories.add(c.name));
-            {
-                
-                const data = await response.json();
-                if (!response.ok) throw new Error(data.error || 'Não foi possível carregar os artigos do D1.');
-                const enriched = (Array.isArray(data) ? data : []).map((p: any) => {
-                    if (p.category) allCategories.add(p.category);
-                    return { ...p, sha: p.slug, path: p.slug, rawBody: p.content || '' };
-                });
-                setPosts(enriched);
-                const existing = new Set(enriched.map((p: any) => p.slug));
-                setLegacyImportCount(legacyPosts.filter((p: any) => !existing.has(p.slug)).length);
-                if (allCategories.size) setDynamicCategories(Array.from(allCategories));
-            } else throw new Error('Não foi possível consultar os artigos.');
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Não foi possível carregar os artigos do D1.');
+            const enriched = (Array.isArray(data) ? data : []).map((p: any) => {
+                if (p.category) allCategories.add(p.category);
+                return { ...p, sha: p.slug, path: p.slug, rawBody: p.content || '' };
+            });
+            setPosts(enriched);
+            const existing = new Set(enriched.map((p: any) => p.slug));
+            setLegacyImportCount(legacyPosts.filter((p: any) => !existing.has(p.slug)).length);
+            if (allCategories.size) setDynamicCategories(Array.from(allCategories));
         } catch (err: any) { setError(err.message || 'Erro ao carregar artigos.'); }
         finally { setLoading(false); }
     };
