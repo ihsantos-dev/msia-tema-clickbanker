@@ -26,8 +26,13 @@ As migrações SQL estão em `migrations/`. `0001_initial.sql` cria as tabelas d
 
 ## Fluxos já conectados ao D1 nesta branch
 
-- Catálogo administrativo de produtos ClickBank: leitura e gravação em D1.
+- Catálogo administrativo de produtos ClickBank: leitura e gravação em D1; categorias são lidas de `app_settings` e imagens usam R2.
+- Landing pages: painel usa `/api/admin/landing-pages`, com importação inicial do JSON legado e gravação em D1; `/lp/{slug}` usa SSR e consulta `landing_pages` + `products` no D1. Vínculos antigos com produtos inexistentes são preservados no JSON e ficam sem FK até serem corrigidos no painel.
+- Configurações gerais: `ConfigEditor` usa `/api/admin/editor-data` e salva em D1; logo/favicon são enviados ao bucket R2.
 - Catálogo de afiliados Amazon: nova tabela `affiliate_products`; painel administrativo e renderizador público leem e gravam no D1. Preferências de afiliados ficam em `app_settings` (`affiliates`).
+- Landing pages: painel e rota pública `/lp/{slug}` consultam a tabela `landing_pages` no D1; importação JSON inicial é idempotente. Imagens de depoimentos são enviadas ao R2.
+- Configurações gerais do site: editor salva em `app_settings` no D1; logo e favicon usam upload autenticado para R2.
+- Produtos: categorias vêm do D1; imagens do catálogo são enviadas ao R2.
 - Consulta PA-API Amazon: `AMAZON_ACCESS_KEY` e `AMAZON_SECRET_KEY` são lidos somente dos Secrets do Worker; o painel não envia nem persiste essas chaves. O Associate Tag é obtido das configurações D1.
 - CMS de artigos: listagem, criação, edição, renomeação e exclusão por APIs autenticadas usando D1.
 - Autores, categorias, textos da página inicial, páginas Sobre e Contato, política de privacidade e termos de uso: leitura e gravação em `app_settings` no D1, com fallback/importação inicial dos JSONs legados. As páginas públicas de artigos, categorias, home e documentos legais consultam esses dados no D1. Fotos de autores são enviadas para R2. O editor salva o conteúdo e metadados em `blog_posts`; artigos publicados no D1 são lidos pelas páginas públicas de artigo, home, arquivo e categorias.
@@ -90,7 +95,7 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 - O workflow de validação de build está ativo; os resultados devem ser conferidos no GitHub Actions para cada novo HEAD antes de merge.
 - As definições de sequências e alguns dados de remetente ainda são importados dos JSON versionados no build; a migração dessas configurações para D1 é uma etapa futura.
 - O agendamento Cron Trigger ainda precisa ser configurado na infraestrutura Cloudflare.
-- Outros módulos e plugins ainda contêm dependências de filesystem/Vercel e precisam ser migrados para D1/R2. O editor de artigos, autores e categorias já não dependem de GitHub Contents API para persistência. O painel Search Console foi atualizado para usar D1 + Secret Cloudflare; a assinatura JWT foi migrada para Web Crypto.
+- Outros módulos e plugins ainda contêm dependências de filesystem/Vercel e precisam ser migrados para D1/R2. O editor de artigos, autores, categorias, configurações gerais, produtos e landing pages já não dependem de GitHub Contents API para seus fluxos principais. O painel Search Console foi atualizado para usar D1 + Secret Cloudflare; a assinatura JWT foi migrada para Web Crypto.
 - A geração com Workers AI cria rascunhos; o editor salva artigos em D1. As rotas públicas consultam artigos publicados em D1 e preservam fallback para conteúdo legado.
 - O workflow `Validate Cloudflare build` executa `npm install` e `npm run build` em pushes da branch e pull requests para `main`.
 - A geração de imagens não está habilitada nesta etapa.
