@@ -138,3 +138,11 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 - Login administrativo: a tabela `admin_login_attempts` (migração `0004`) registra tentativas por hash SHA-256 do IP, com janela de 15 minutos e bloqueio após 10 tentativas. O endpoint exige D1 e `ADMIN_SECRET`; sem esses recursos, retorna indisponibilidade em vez de desativar silenciosamente a proteção.
 - CSRF: requisições mutáveis para `/api/admin` exigem o cabeçalho `Origin` igual à origem da requisição recebida pelo Worker.
 - Cron: o handler agendado não usa mais domínio de exemplo. Exige `SITE_URL` HTTPS real e `CRON_SECRET`; se estiverem ausentes ou inválidos, a execução falha explicitamente sem chamar um destino fictício.
+
+### Valores iniciais do site
+
+O arquivo `src/data/siteConfig.json` não deve conter domínio, e-mail, telefone, endereço ou perfis sociais de demonstração. Preencha esses dados no painel somente depois de definir os dados reais do projeto. Antes do deploy, configure também `SITE_URL` com o domínio HTTPS definitivo; não publique usando `example.com`.
+
+### Segredo de administração
+
+Nesta versão, `ADMIN_SECRET` é usado tanto como senha de acesso quanto como chave de assinatura das sessões. Configure-o como um valor aleatório de alta entropia (recomendação: pelo menos 32 bytes gerados por gerador criptograficamente seguro), guarde-o somente como Secret no Cloudflare e não reutilize senhas pessoais. Uma futura melhoria deve separar a senha de login da chave de assinatura de sessão.
