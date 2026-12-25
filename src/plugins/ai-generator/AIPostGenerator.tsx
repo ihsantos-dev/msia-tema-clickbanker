@@ -249,7 +249,7 @@ export default function AIPostGenerator({ authors, categories }: Props) {
                         <label className="block text-sm font-medium text-slate-700 mb-1.5">Autor *</label>
                         <select value={author} onChange={e => setAuthor(e.target.value)} className={inputClass}>
                             <option value="">Selecione um autor</option>
-                            {authors.map(a => <option key={a.slug} value={a.slug}>{a.name}</option>)}
+                            {authors.map(a => <option key={a.id || a.slug || a.name} value={a.id || a.slug || a.name}>{a.name}</option>)}
                         </select>
                     </div>
                     <div>
@@ -378,11 +378,11 @@ export default function AIPostGenerator({ authors, categories }: Props) {
                             <button type="button" onClick={() => navigator.clipboard.writeText(generatedDraft).then(() => triggerToast('Rascunho copiado.', 'success')).catch(() => setError('Não foi possível copiar o rascunho.'))} className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">Copiar texto</button>
                             <button type="button" onClick={() => {
                                 try {
-                                    const selectedAuthor = authors.find(item => item.slug === author);
+                                    const selectedAuthor = authors.find(item => item.id === author || item.slug === author || item.name === author);
                                     const selectedCategory = categories.find(item => item.slug === category);
                                     sessionStorage.setItem('clickbanker_ai_draft', JSON.stringify({
                                         title, slug,
-                                        author: selectedAuthor?.slug || author,
+                                        author: selectedAuthor?.id || selectedAuthor?.slug || author,
                                         category: selectedCategory?.name || category,
                                         content: generatedDraft,
                                     }));
