@@ -122,8 +122,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
     for (const incoming of data.authors) {
       const name = String(incoming?.displayName || incoming?.login || '').trim().slice(0, 160);
       const id = slugify(String(incoming?.login || name));
+      const existingAuthor = authors.find((item: any) =>
+        String(item.id || '') === id || String(item.name || '').toLowerCase() === name.toLowerCase()
+      );
+      if (existingAuthor) {
+        if (name && id) authorLookup.set(String(incoming?.login || name), String(existingAuthor.id || id));
+        result.authors.skipped++;
+        continue;
+      }
       if (!name || !id || authorIds.has(id) || authorNames.has(name.toLowerCase())) {
-        if (name && id) authorLookup.set(String(incoming?.login || name), id);
         result.authors.skipped++;
         continue;
       }
@@ -161,7 +168,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         const pubDate = Number.isFinite(date.getTime()) ? date.toISOString() : new Date().toISOString();
         const category = String(post.category || '').trim().slice(0, 160);
         const creator = String(post.creator || '').trim().slice(0, 160);
-        const authorId = authorLookup.get(creator) || slugify(creator);
+        const matchingAuthor = authors.find((item: any) => String(item.name || '').toLowerCase() === creator.toLowerCase() || String(item.id || '') === slugify(creator));
+        const authorId = authorLookup.get(creator) || String(matchingAuthor?.id || slugify(creator));
         let content = contentRaw;
         for (const [originalUrl, localUrl] of imageMap) content = content.split(originalUrl).join(localUrl);
         for (const originalUrl of imageUrls) {
