@@ -94,7 +94,7 @@ export default function AuthorsEditor() {
         const arr = [...authors];
         arr.splice(index, 1);
         setAuthors(arr);
-        await saveToGithub(arr);
+        await saveAuthors(arr);
     };
 
     if (loading) return (
