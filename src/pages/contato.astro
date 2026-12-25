@@ -3,9 +3,13 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { readData } from '../lib/readData';
 import { readRuntimeSetting } from '../lib/runtimeSettings';
 
-const siteConfig = readData('siteConfig.json');
-const contatoData = readData('contato.json', {});
+const siteConfig = await readRuntimeSetting<any>(Astro.locals, 'siteConfig', readData('siteConfig.json'));
+const contatoData = await readRuntimeSetting<any>(Astro.locals, 'contato', readData('contato.json', {}));
 const contact = siteConfig.contact || {};
+const hero = contatoData?.hero || {};
+const seo = contatoData?.seo || {};
+const title = seo.title || hero.title || 'Contato';
+const description = seo.description || contatoData?.intro || `Fale com ${siteConfig.name}`;
 ---
 
 <BaseLayout title={title} description={description} image={seo.image || ''}>
