@@ -2,14 +2,14 @@
  * AffiliateManager.tsx — Plugin Amazon Affiliates Manager
  *
  * CRUD de produtos afiliados + configurações do plugin.
- * Salva em src/data/affiliateProducts.json e src/data/pluginsConfig.json via githubApi().
+ * Catálogo e preferências são persistidos no D1 por APIs administrativas.
  */
 
 import { useState, useEffect } from 'react';
 import {
   Save, Loader2, AlertCircle, Plus, Trash2, Edit2,
   ToggleLeft, ToggleRight, ShoppingCart, Copy, Settings, Package,
-  Tag, Zap, Eye, TrendingUp, KeyRound, EyeOff,
+  Tag, Zap, Eye, TrendingUp,
 } from 'lucide-react';
 import { githubApi } from '../../lib/adminApi';
 import { triggerToast } from '../../components/admin/CmsToaster';
