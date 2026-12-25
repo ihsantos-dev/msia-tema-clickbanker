@@ -40,6 +40,18 @@ Configurar no ambiente Cloudflare antes de ativar as rotas:
 
 A chave Brevo foi removida da interface de configurações para evitar que seja salva em `pluginsConfig.json`. O ID da lista não é uma credencial e pode permanecer na configuração pública.
 
+## Redirecionamentos administrativos migrados para D1
+
+A rota `/api/admin/plugins/redirects` passou a ler e gravar diretamente na tabela `redirects` do D1. O middleware do Worker já consulta essa mesma tabela para aplicar os redirecionamentos nas requisições públicas.
+
+- A API não lê nem grava mais `src/data/redirects.json`.
+- A sincronização de `vercel.json` foi removida desse fluxo.
+- A gravação substitui a lista em uma operação `batch` do D1.
+- Entradas são validadas: origem interna, destino em caminho ou URL HTTP(S), códigos 301/302/307/308, origens únicas e limite de 500 regras.
+- A rota retorna erro explícito se o binding `DB` não estiver configurado.
+
+O teste de redirecionamento do painel e a renomeação de categorias ainda precisam ser adaptados para ler/gravar no D1; portanto, esta etapa isolada não conclui a migração do módulo inteiro.
+
 ## Limitações ainda pendentes
 
 - O `database_id` do Wrangler é intencionalmente um placeholder e precisa ser substituído pelo ID real do D1 antes de qualquer deploy.
