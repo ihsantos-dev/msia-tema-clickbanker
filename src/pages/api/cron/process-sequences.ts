@@ -30,7 +30,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
   if (!db) return json({ success: false, message: 'Banco D1 indisponível.' }, 503);
 
   try {
-    const sequences = (pluginsConfig as any)?.emailList?.sequences ?? [];
+    const stored = await db.prepare('SELECT setting_json FROM app_settings WHERE setting_key = ?').bind('email_sequences').first<{ setting_json: string }>();
+    const sequences = stored?.setting_json ? JSON.parse(stored.setting_json) : [];
     const apiKey = env.BREVO_API_KEY || '';
     if (!sequences.length) return json({ processed: 0, sent: 0, failed: 0, reason: 'no_sequences' });
     if (!apiKey) return json({ processed: 0, sent: 0, failed: 0, reason: 'no_api_key' });
