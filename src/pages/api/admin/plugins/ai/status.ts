@@ -7,7 +7,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const env = (locals as any).runtime?.env ?? {};
   const cookie = request.headers.get('cookie')?.split(';').map(value => value.trim())
     .find(value => value.startsWith('admin_session='))?.slice('admin_session='.length);
-  if (!await validateSession(cookie, env.ADMIN_SECRET)) {
+  if (!await validateSession(cookie, env.ADMIN_SESSION_SECRET)) {
     return new Response(JSON.stringify({ error: 'Não autorizado.' }), {
       status: 401,
       headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
