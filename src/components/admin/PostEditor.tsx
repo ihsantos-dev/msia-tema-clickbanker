@@ -4,7 +4,6 @@ import { parseVideoUrl } from '../../lib/videoEmbed';
 import { normalizeCategories } from '../../lib/categorySlug';
 import { marked } from 'marked';
 import { triggerToast } from './CmsToaster';
-import { githubApi } from '../../lib/adminApi';
 import { yamlEscape } from '../../lib/yamlEscape';
 import { renderShortcodes } from '../../lib/shortcodes';
 
@@ -185,14 +184,14 @@ export default function PostEditor({ filePath }: PostEditorProps) {
     useEffect(() => {
         const loadData = async () => {
             try {
-                const [authRes, catRes, prodRes] = await Promise.allSettled([
-                    githubApi('read', 'src/data/authors.json'),
-                    githubApi('read', 'src/data/categories.json'),
-                    githubApi('read', 'src/data/products.json'),
+                const [authRes, catRes, prodRes] = await Promise.all([
+                    fetch('/api/admin/editor-data?type=authors', { cache: 'no-store' }),
+                    fetch('/api/admin/editor-data?type=categories', { cache: 'no-store' }),
+                    fetch('/api/admin/products', { cache: 'no-store' }),
                 ]);
-                if (authRes.status === 'fulfilled') { const p = JSON.parse(authRes.value?.content || "{}"); if (Array.isArray(p)) setAuthors(p); }
-                if (catRes.status === 'fulfilled') { const p = JSON.parse(catRes.value?.content || "[]"); setDynamicCategories(normalizeCategories(p).map((c) => c.name)); }
-                if (prodRes.status === 'fulfilled') { const p = JSON.parse(prodRes.value?.content || "[]"); if (Array.isArray(p)) setAllProducts(p.filter((x: any) => x.active !== false)); }
+                if (authRes.ok) { const data = await authRes.json(); if (Array.isArray(data)) setAuthors(data); }
+                if (catRes.ok) { const data = await catRes.json(); setDynamicCategories(normalizeCategories(data).map((c) => c.name)); }
+                if (prodRes.ok) { const data = await prodRes.json(); if (Array.isArray(data.products)) setAllProducts(data.products.filter((x: any) => x.active !== false)); }
 
                 if (isEditing && filePath) {
                     const slug = filePath.split('/').pop()?.replace('.md', '') || '';
