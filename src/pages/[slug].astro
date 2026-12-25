@@ -5,7 +5,15 @@ import { readData } from '../lib/readData';
 import { colorForCategory } from '../lib/categoryColors';
 import { normalizeCategories, getCategorySlug } from '../lib/categorySlug';
 
-const allCategoriesForLinks = normalizeCategories(readData('categories.json', []));
+const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+let rawCategories: any = readData('categories.json', []);
+if (runtimeEnv.DB) {
+  try {
+    const row = await runtimeEnv.DB.prepare("SELECT setting_json FROM app_settings WHERE setting_key='categories'").first();
+    if (row?.setting_json) rawCategories = JSON.parse(row.setting_json);
+  } catch { /* Usa categorias legadas se a tabela ainda não estiver disponível. */ }
+}
+const allCategoriesForLinks = normalizeCategories(rawCategories);
 import { findProductBySlug } from '../lib/products';
 import type { Product } from '../lib/products';
 import { renderShortcodes } from '../lib/shortcodes';
@@ -18,7 +26,6 @@ import { parseVideoUrl } from '../lib/videoEmbed';
 const slug = Astro.params.slug || '';
 const siteConfig = readData('siteConfig.json', {}) as any;
 if (siteConfig?.postUrlPrefix === 'blog') return Astro.redirect(`/blog/${slug}`, 301);
-const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
 let dbPost: any = null;
 if (runtimeEnv.DB && slug) {
   dbPost = await runtimeEnv.DB.prepare('SELECT slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json FROM blog_posts WHERE slug=?').bind(slug).first();
