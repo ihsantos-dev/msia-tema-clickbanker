@@ -62,10 +62,25 @@ async function importImage(urlText: string, bucket: R2Bucket, imported: Map<stri
     const type = imageTypes[(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()];
     if (!type) return '';
     const declared = Number(response.headers.get('content-length') || 0);
-    if (declared > 8 * 1024 * 1024) return '';
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (!bytes.length || bytes.length > 8 * 1024 * 1024 || budget.bytes + bytes.length > 30 * 1024 * 1024 ||
-        !validImage(bytes, type.mime)) return '';
+    if (declared > 8 * 1024 * 1024 || (declared > 0 && budget.bytes + declared > 30 * 1024 * 1024)) return '';
+    if (!response.body) return '';
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      size += part.value.byteLength;
+      if (size > 8 * 1024 * 1024 || budget.bytes + size > 30 * 1024 * 1024) {
+        await reader.cancel();
+        return '';
+      }
+      chunks.push(part.value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    if (!bytes.length || !validImage(bytes, type.mime)) return '';
     budget.bytes += bytes.length;
     const key = `blog/wordpress/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${type.ext}`;
     await bucket.put(key, bytes, { httpMetadata: { contentType: type.mime, cacheControl: 'public, max-age=31536000, immutable' } });
@@ -150,10 +165,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       if (typeof post?.thumbnailUrl === 'string' && post.thumbnailUrl) requestedImages.add(post.thumbnailUrl);
       if (Array.isArray(post?.imageUrls)) for (const url of post.imageUrls) if (typeof url === 'string' && url) requestedImages.add(url);
     }
-    const imageUrls = [...requestedImages].slice(0, 30);
-    for (const imageUrl of imageUrls) {
-      const importedUrl = await importImage(imageUrl, env.MEDIA, imageMap, imageBudget);
-      if (importedUrl) result.posts.imagesImported++;
+    const imageUrls = [...requestedImages].slice(0, 12);
+    for (let index = 0; index < imageUrls.length; index += 4) {
+      const batch = imageUrls.slice(index, index + 4);
+      const imported = await Promise.all(batch.map(imageUrl => importImage(imageUrl, env.MEDIA, imageMap, imageBudget)));
+      result.posts.imagesImported += imported.filter(Boolean).length;
     }
 
     for (const post of data.posts) {
