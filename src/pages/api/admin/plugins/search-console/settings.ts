@@ -11,7 +11,7 @@ function json(data: unknown, status = 200) {
 async function authorized(request: Request, env: any) {
   const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
     .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
-  return validateSession(cookie, env.ADMIN_SECRET);
+  return validateSession(cookie, env.ADMIN_SESSION_SECRET);
 }
 const KEY = 'search_console_settings';
 
