@@ -2,7 +2,7 @@
  * gsc-api.ts — Google Search Console API client
  *
  * Autenticação via Service Account (JWT → OAuth2 token).
- * Sem dependências externas — usa node:crypto para assinar RS256.
+ * Assinatura RS256 com Web Crypto, compatível com Cloudflare Workers.
  */
 
 
