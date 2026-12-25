@@ -105,14 +105,14 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 - O handler `scheduled` e o Cron `0 8 * * *` já estão declarados no Worker; `CRON_SECRET`, D1 e Brevo precisam estar provisionados antes de ativar em produção.
 - API genérica `/api/admin/github` desativada (HTTP 410); as telas migradas usam endpoints tipados D1/R2.
 - Backup ZIP foi reimplementado no formato v2: exporta artigos do D1 e imagens referenciadas do R2; a importação valida manifesto, caminhos, formatos, tamanhos e conflitos antes de gravar em D1/R2. O painel de backup voltou a ficar ativo.
-- Importador WordPress permanece temporariamente pausado (HTTP 503) até que o parser XML e a importação de mídia sejam adaptados para D1/R2.
+- Importador WordPress: parser XML continua no navegador; API importa categorias/autores em `app_settings`, posts em `blog_posts` e imagens externas para R2 quando a origem permite. URLs de imagem que não podem ser baixadas permanecem externas; hosts locais/IPs, redirects e formatos não permitidos são rejeitados.
 - Configuração `vercel.json` removida após migrar o cron para Cloudflare Scheduled Handler e o rewrite de busca para middleware Astro. O deploy manual via Vercel foi removido; o pipeline de GitHub Actions é o provedor de build/deploy planejado. O painel informa onde acompanhar as Actions; o endpoint de deploy não aciona mais hooks Vercel.
 - Os módulos utilitários antigos `src/lib/repoIo.ts`, `src/lib/adminApi.ts`, `src/plugins/_server.ts` e o importador WordPress legado baseado em filesystem/GitHub foram removidos. O painel Search Console usa D1 + Secret Cloudflare; a assinatura JWT foi migrada para Web Crypto.
 - A geração com Workers AI cria rascunhos; o editor salva artigos em D1. As rotas públicas consultam artigos publicados em D1 e preservam fallback para conteúdo legado.
 - O workflow `Validate Cloudflare build` executa `npm install`, `astro build` e `wrangler deploy --dry-run` em pushes da branch e pull requests para `main`.
 - A geração de imagens não está habilitada nesta etapa.
 - Nenhuma migração de dados pessoais legados foi executada.
-- Este PR não é deployável nem deve ser publicado até provisionar D1/R2, aplicar as migrações, conferir/importar dados legados, configurar Secrets e validar D1/R2/Workers AI no Worker real.
+- Este PR não é deployável nem deve ser publicado até provisionar D1/R2, aplicar as migrações, conferir/importar dados legados, configurar Secrets e validar D1/R2/Workers AI e importação WordPress no Worker real.
 
 ## Provisionamento (somente após concluir a migração)
 
