@@ -26,7 +26,7 @@ As migrações SQL estão em `migrations/`. `0001_initial.sql` cria as tabelas d
 
 ## Fluxos já conectados ao D1 nesta branch
 
-- Catálogo administrativo de produtos: leitura e gravação em D1.\n- CMS de artigos: listagem, criação, edição, renomeação e exclusão por APIs autenticadas usando D1. O editor salva o conteúdo e metadados em `blog_posts`; artigos publicados no D1 são lidos pelas páginas públicas de artigo, home, arquivo e categorias.\n- Upload de capa e imagens inline: envio autenticado para o bucket R2 `clickbanker-uploads`; arquivos são servidos em `/media/*` com cache imutável e validação de tipo/tamanho.
+- Catálogo administrativo de produtos: leitura e gravação em D1.\n- CMS de artigos: listagem, criação, edição, renomeação e exclusão por APIs autenticadas usando D1.\n- Autores e categorias: leitura e gravação em `app_settings` no D1, com importação inicial idempotente dos JSONs legados. As páginas públicas de artigos e categorias consultam esses dados no D1. Fotos de autores são enviadas para R2. O editor salva o conteúdo e metadados em `blog_posts`; artigos publicados no D1 são lidos pelas páginas públicas de artigo, home, arquivo e categorias.\n- Upload de capa e imagens inline: envio autenticado para o bucket R2 `clickbanker-uploads`; arquivos são servidos em `/media/*` com cache imutável e validação de tipo/tamanho.
 - Redirecionamento afiliado `/go/{slug}`: consulta produtos e registra cliques em D1.
 - Métricas administrativas de cliques: leitura em D1.
 - Inscrição pública `/api/subscribe`: grava inscritos em D1, aplica limite por IP com hash e tenta sincronizar com Brevo quando o Secret está disponível.
@@ -78,7 +78,7 @@ A renomeação de categorias ainda permanece pendente e continua dependente do m
 - O workflow de validação de build está ativo; os resultados mais recentes devem ser conferidos no GitHub Actions antes de merge.
 - As definições de sequências e alguns dados de remetente ainda são importados dos JSON versionados no build; a migração dessas configurações para D1 é uma etapa futura.
 - O agendamento Cron Trigger ainda precisa ser configurado na infraestrutura Cloudflare.
-- Outros módulos e plugins ainda contêm dependências de filesystem/Vercel e precisam ser migrados para D1/R2. O painel Search Console foi atualizado para usar D1 + Secret Cloudflare; a assinatura JWT foi migrada para Web Crypto.
+- Outros módulos e plugins ainda contêm dependências de filesystem/Vercel e precisam ser migrados para D1/R2. O editor de artigos, autores e categorias já não dependem de GitHub Contents API para persistência. O painel Search Console foi atualizado para usar D1 + Secret Cloudflare; a assinatura JWT foi migrada para Web Crypto.
 - A geração com Workers AI cria rascunhos; o editor salva artigos em D1. As rotas públicas consultam artigos publicados em D1 e preservam fallback para conteúdo legado.
 - O workflow `Validate Cloudflare build` foi adicionado para executar `npm install` e `npm run build` em pushes da branch e pull requests para `main`; confirmar o primeiro resultado do GitHub Actions antes de considerar a validação concluída.
 - A geração de imagens não está habilitada nesta etapa.
