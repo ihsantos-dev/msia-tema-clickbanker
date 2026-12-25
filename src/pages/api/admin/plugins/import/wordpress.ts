@@ -56,13 +56,13 @@ async function importImage(urlText: string, bucket: R2Bucket, imported: Map<stri
     const response = await fetch(url.toString(), {
       redirect: 'manual',
       headers: { 'User-Agent': 'ClickBanker-WordPress-Importer/1.0' },
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(5000),
     });
     if (!response.ok || response.status >= 300) return '';
     const type = imageTypes[(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()];
     if (!type) return '';
     const declared = Number(response.headers.get('content-length') || 0);
-    if (declared > 8 * 1024 * 1024 || (declared > 0 && budget.bytes + declared > 30 * 1024 * 1024)) return '';
+    if (declared <= 0 || declared > 8 * 1024 * 1024 || budget.bytes + declared > 30 * 1024 * 1024) return '';
     if (!response.body) return '';
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
@@ -165,11 +165,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       if (typeof post?.thumbnailUrl === 'string' && post.thumbnailUrl) requestedImages.add(post.thumbnailUrl);
       if (Array.isArray(post?.imageUrls)) for (const url of post.imageUrls) if (typeof url === 'string' && url) requestedImages.add(url);
     }
-    const imageUrls = [...requestedImages].slice(0, 12);
-    for (let index = 0; index < imageUrls.length; index += 4) {
-      const batch = imageUrls.slice(index, index + 4);
-      const imported = await Promise.all(batch.map(imageUrl => importImage(imageUrl, env.MEDIA, imageMap, imageBudget)));
-      result.posts.imagesImported += imported.filter(Boolean).length;
+    const imageUrls = [...requestedImages].slice(0, 4);
+    for (const imageUrl of imageUrls) {
+      const importedUrl = await importImage(imageUrl, env.MEDIA, imageMap, imageBudget);
+      if (importedUrl) result.posts.imagesImported++;
     }
 
     for (const post of data.posts) {
