@@ -1,6 +1,4 @@
 import type { APIRoute } from 'astro';
-import pluginsConfig from '../../../data/pluginsConfig.json';
-import siteConfig from '../../../data/siteConfig.json';
 import { sendTransactionalEmail } from '../../../plugins/email-list/brevo-api';
 
 export const prerender = false;
@@ -37,8 +35,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
     if (!sequences.length) return json({ processed: 0, sent: 0, failed: 0, reason: 'no_sequences' });
     if (!apiKey) return json({ processed: 0, sent: 0, failed: 0, reason: 'no_api_key' });
 
-    const senderEmail = env.NEWSLETTER_SENDER_EMAIL || (siteConfig as any)?.contact?.email || '';
-    const senderName = env.NEWSLETTER_SENDER_NAME || (siteConfig as any)?.name || 'Newsletter';
+    const senderEmail = env.NEWSLETTER_SENDER_EMAIL || '';
+    const senderName = env.NEWSLETTER_SENDER_NAME || 'Newsletter';
     if (!senderEmail) return json({ processed: 0, sent: 0, failed: 0, reason: 'no_sender_email' });
 
     const subscribers = await db.prepare(
