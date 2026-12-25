@@ -24,7 +24,7 @@ const {
 
 const emptyMsg = latest.empty || 'No posts yet.';
 
-const posts = (await getCollection('blog'))
+const posts = (await getCollection('blog', ({ data }) => data.draft !== true))
   .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf())
   .slice(0, limit);
 ---
