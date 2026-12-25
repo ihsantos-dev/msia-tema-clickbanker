@@ -91,7 +91,6 @@ export default function SettingsGSC() {
         </div>
     );
 
-    const isConfigured = !!(siteUrl && serviceAccountConfigured);
 
     return (
         <div className="max-w-2xl space-y-6">
