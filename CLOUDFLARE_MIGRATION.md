@@ -16,7 +16,7 @@ Este repositório está sendo adaptado do Vercel para Cloudflare em etapas. A br
 
 O Wrangler declara o binding `AI` e a variável `AI_TEXT_MODEL`. O modelo padrão inicial é `@cf/google/gemma-4-26b-a4b-it`; confirme disponibilidade e cota na conta antes de ativar o Worker.
 
-A rota autenticada `POST /api/admin/plugins/ai/generate-draft` recebe os dados do formulário administrativo, gera artigos informacionais ou comerciais em português e devolve Markdown. O componente `AIPostGenerator` exibe o resultado em uma área editável e permite copiá-lo. O resultado é aberto no editor administrativo como rascunho. O editor permite revisar e salvar o artigo no CMS D1; a geração não publica automaticamente. A rota valida a sessão usando o Secret `ADMIN_SECRET`, confere a origem quando o cabeçalho está presente, limita o corpo da requisição e rejeita o resultado quando alguma chamada ao modelo falha.
+A rota autenticada `POST /api/admin/plugins/ai/generate-draft` recebe os dados do formulário administrativo, gera artigos informacionais ou comerciais em português e devolve Markdown. O componente `AIPostGenerator` exibe o resultado em uma área editável e permite copiá-lo. O resultado é aberto no editor administrativo como rascunho. O editor permite revisar e salvar o artigo no CMS D1; a geração não publica automaticamente. A rota valida a sessão usando `ADMIN_SESSION_SECRET`, confere a origem quando o cabeçalho está presente, limita o corpo da requisição e rejeita o resultado quando alguma chamada ao modelo falha.
 
 Workers AI tem uma franquia diária compartilhada de 10.000 Neurons; excedentes exigem plano Workers Paid e são cobrados conforme a tabela vigente. Não há geração de imagens habilitada nesta etapa. Imagens devem ser tratadas separadamente, com orçamento e armazenamento R2 definidos antes da integração.
 
@@ -59,7 +59,8 @@ Os dados de inscritos e histórico deixam de ser gravados por esses fluxos em `s
 
 Configurar no ambiente Cloudflare antes de ativar as rotas:
 
-- `ADMIN_PASSWORD`: senha usada somente para autenticar o administrador.\n- `ADMIN_SESSION_SECRET`: segredo aleatório independente, com no mínimo 32 bytes, usado somente para assinar e validar sessões.
+- `ADMIN_PASSWORD`: senha usada somente para autenticar o administrador.
+- `ADMIN_SESSION_SECRET`: segredo aleatório independente, com no mínimo 32 bytes, usado somente para assinar e validar sessões.
 - `GSC_SERVICE_ACCOUNT_JSON` (JSON completo da conta de serviço do Google; nunca salvar no GitHub ou em `pluginsConfig.json`).
 - `BREVO_API_KEY`: Secret da API Brevo.
 - `CRON_SECRET`: Secret exigido no cabeçalho Bearer do endpoint de processamento.
