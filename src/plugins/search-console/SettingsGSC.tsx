@@ -1,24 +1,17 @@
 /**
  * SettingsGSC.tsx — Plugin Google Search Console (Walker)
  *
- * UI para configurar verificação de propriedade e service account.
- * Salva em src/data/pluginsConfig.json via githubApi().
+ * Configura Search Console sem versionar credenciais privadas.
  */
 
 import { useState, useEffect } from 'react';
-import { Save, Loader2, AlertCircle, CheckCircle, Eye, EyeOff, ExternalLink } from 'lucide-react';
-import { githubApi } from '../../lib/adminApi';
+import { Save, Loader2, AlertCircle, CheckCircle, ExternalLink } from 'lucide-react';
 import { triggerToast } from '../../components/admin/CmsToaster';
-
-const CONFIG_PATH = 'src/data/pluginsConfig.json';
 
 export default function SettingsGSC() {
     const [verificationTag, setVerificationTag] = useState('');
     const [siteUrl, setSiteUrl] = useState('');
-    const [serviceAccountJson, setServiceAccountJson] = useState('');
-    const [showJson, setShowJson] = useState(false);
-    const [fileSha, setFileSha] = useState('');
-    const [fullConfig, setFullConfig] = useState<any>(null);
+    const [serviceAccountConfigured, setServiceAccountConfigured] = useState(false);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [testing, setTesting] = useState(false);
@@ -27,15 +20,13 @@ export default function SettingsGSC() {
     const [saved, setSaved] = useState(false);
 
     useEffect(() => {
-        githubApi('read', CONFIG_PATH)
-            .then(data => {
-                const config = JSON.parse(data.content);
-                setFullConfig(config);
-                setFileSha(data.sha);
-                const gsc = config?.searchConsole ?? {};
-                setVerificationTag(gsc.verificationTag ?? '');
-                setSiteUrl(gsc.siteUrl ?? '');
-                setServiceAccountJson(gsc.serviceAccountJson ?? '');
+        fetch('/api/admin/plugins/search-console/settings', { cache: 'no-store' })
+            .then(async response => {
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Não foi possível carregar as configurações.');
+                setVerificationTag(data.verificationTag || '');
+                setSiteUrl(data.siteUrl || '');
+                setServiceAccountConfigured(data.serviceAccountConfigured === true);
             })
             .catch(err => setError(err.message))
             .finally(() => setLoading(false));
@@ -45,55 +36,42 @@ export default function SettingsGSC() {
         setSaving(true); setSaved(false); setError('');
         triggerToast('Salvando configurações do Search Console...', 'progress', 30);
         try {
-            const updated = {
-                ...fullConfig,
-                searchConsole: {
-                    verificationTag: verificationTag.trim(),
-                    siteUrl: siteUrl.trim(),
-                    serviceAccountJson: serviceAccountJson.trim(),
-                },
-            };
-            const res = await githubApi('write', CONFIG_PATH, {
-                content: JSON.stringify(updated, null, 4),
-                sha: fileSha,
-                message: 'CMS: Update Search Console settings',
+            const response = await fetch('/api/admin/plugins/search-console/settings', {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ verificationTag: verificationTag.trim(), siteUrl: siteUrl.trim() }),
             });
-            setFileSha(res.sha ?? fileSha);
-            setFullConfig(updated);
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Não foi possível salvar.');
+            setServiceAccountConfigured(data.serviceAccountConfigured === true);
             setSaved(true);
-            triggerToast('Search Console configurado!', 'success', 100);
+            triggerToast('Configurações do Search Console salvas no D1.', 'success', 100);
             setTimeout(() => setSaved(false), 3000);
         } catch (err: any) {
             setError(err.message);
             triggerToast(`Erro: ${err.message}`, 'error');
-        } finally {
-            setSaving(false);
-        }
+        } finally { setSaving(false); }
     };
 
     const handleTest = async () => {
-        if (!serviceAccountJson.trim()) {
-            setTestResult({ ok: false, message: 'Cole o JSON do service account antes de testar.' });
+        if (!serviceAccountConfigured) {
+            setTestResult({ ok: false, message: 'Configure primeiro o Secret GSC_SERVICE_ACCOUNT_JSON na Cloudflare.' });
             return;
         }
         if (!siteUrl.trim()) {
-            setTestResult({ ok: false, message: 'Informe a URL do site.' });
+            setTestResult({ ok: false, message: 'Informe e salve a URL do site.' });
             return;
         }
         setTesting(true); setTestResult(null);
         try {
             const res = await fetch('/api/admin/plugins/search-console/test-connection', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ serviceAccountJson: serviceAccountJson.trim(), siteUrl: siteUrl.trim() }),
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ siteUrl: siteUrl.trim() }),
             });
             const data = await res.json();
             setTestResult({ ok: data.success, message: data.message });
         } catch {
-            setTestResult({ ok: false, message: 'Erro de rede — verifique se o servidor está rodando.' });
-        } finally {
-            setTesting(false);
-        }
+            setTestResult({ ok: false, message: 'Erro de rede — verifique a conexão com o servidor.' });
+        } finally { setTesting(false); }
     };
 
     const inputClass = 'w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-medium text-slate-800 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 transition-all shadow-sm';
@@ -106,26 +84,24 @@ export default function SettingsGSC() {
         </div>
     );
 
-    if (error && !fullConfig) return (
+    if (error) return (
         <div className="bg-red-50 text-red-700 p-8 rounded-3xl border border-red-200 flex gap-4 items-start">
             <AlertCircle className="w-8 h-8 shrink-0" />
             <div><h3 className="text-xl font-bold mb-2">Erro de Leitura</h3><p>{error}</p></div>
         </div>
     );
 
-    const isConfigured = !!(siteUrl && serviceAccountJson);
+    const isConfigured = !!(siteUrl && serviceAccountConfigured);
 
     return (
         <div className="max-w-2xl space-y-6">
 
-            {/* Aviso */}
-            <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex gap-3">
-                <span className="text-xl shrink-0">⚠️</span>
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex gap-3">
+                <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
                 <div>
-                    <p className="font-bold text-amber-800 text-sm">Repositório Privado Obrigatório</p>
-                    <p className="text-amber-700 text-xs mt-0.5 leading-relaxed">
-                        O arquivo JSON do service account será salvo em <code className="bg-amber-100 px-1 rounded font-mono">pluginsConfig.json</code>.
-                        Certifique-se de que o repositório é <strong>privado</strong> no GitHub.
+                    <p className="font-bold text-emerald-800 text-sm">Credenciais protegidas</p>
+                    <p className="text-emerald-700 text-xs mt-0.5 leading-relaxed">
+                        A chave privada do Google não é salva no GitHub nem no arquivo pluginsConfig.json. Ela deve ser configurada como Secret da Cloudflare: <code className="font-mono">GSC_SERVICE_ACCOUNT_JSON</code>.
                     </p>
                 </div>
             </div>
@@ -169,55 +145,22 @@ export default function SettingsGSC() {
                 </p>
             </div>
 
-            {/* Passo 3: Service Account */}
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
-                <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 bg-violet-100 text-violet-700 rounded-full flex items-center justify-center text-xs font-bold shrink-0">3</span>
-                        <h3 className="font-bold text-slate-800">Service Account (Google Cloud)</h3>
-                    </div>
-                    <a
-                        href="https://console.cloud.google.com/iam-admin/serviceaccounts"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1 text-xs text-violet-600 hover:underline"
-                    >
+                <div className="flex items-center justify-between mb-3">
+                    <h3 className="font-bold text-slate-800">Credencial do Google (Secret Cloudflare)</h3>
+                    <a href="https://console.cloud.google.com/iam-admin/serviceaccounts" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs text-violet-600 hover:underline">
                         Google Cloud Console <ExternalLink className="w-3 h-3" />
                     </a>
                 </div>
-
-                {/* Mini guia */}
-                <div className="bg-slate-50 rounded-xl p-4 mb-4 text-xs text-slate-600 space-y-1.5 leading-relaxed">
-                    <p className="font-semibold text-slate-700 mb-2">Como obter o JSON:</p>
-                    <p>① No Google Cloud, crie um projeto (ou use um existente)</p>
-                    <p>② Ative a API <strong>Google Search Console API</strong></p>
-                    <p>③ Crie um Service Account → gere uma chave JSON → baixe o arquivo</p>
-                    <p>④ No Search Console, adicione o e-mail do service account como usuário com permissão de <strong>leitura</strong></p>
-                    <p>⑤ Cole o conteúdo do arquivo JSON no campo abaixo</p>
+                <p className="text-sm text-slate-600 leading-relaxed mb-3">
+                    Baixe a chave JSON do Service Account, depois configure o conteúdo completo como Secret <code className="font-mono">GSC_SERVICE_ACCOUNT_JSON</code> no Worker Cloudflare. Adicione o e-mail do Service Account à propriedade do Search Console com permissão de leitura.
+                </p>
+                <div className={`rounded-xl p-3 text-sm font-semibold ${serviceAccountConfigured ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-800'}`}>
+                    {serviceAccountConfigured ? '● Secret detectado no Worker' : '○ Secret ainda não configurado no Worker'}
                 </div>
-
-                <div className="flex items-center justify-between mb-2">
-                    <label className={labelClass}>JSON do Service Account</label>
-                    <button
-                        type="button"
-                        onClick={() => setShowJson(v => !v)}
-                        className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 transition-colors"
-                    >
-                        {showJson ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        {showJson ? 'Ocultar' : 'Mostrar'}
-                    </button>
-                </div>
-                <textarea
-                    rows={showJson ? 8 : 3}
-                    value={serviceAccountJson}
-                    onChange={e => { setServiceAccountJson(e.target.value); setTestResult(null); }}
-                    placeholder={'{\n  "type": "service_account",\n  "project_id": "...",\n  "private_key": "...",\n  "client_email": "..."\n}'}
-                    className={`${inputClass} font-mono text-xs resize-none`}
-                    style={{ filter: showJson ? 'none' : 'blur(3px)' }}
-                />
-                {serviceAccountJson && (
-                    <p className="text-xs text-slate-400 mt-1 ml-1">{serviceAccountJson.length} caracteres</p>
-                )}
+                <p className="text-xs text-slate-500 mt-3">
+                    Comando para configurar: <code className="font-mono">wrangler secret put GSC_SERVICE_ACCOUNT_JSON</code>. A chave permanece fora do código e do banco de dados.
+                </p>
             </div>
 
             {/* Resultado do teste */}
@@ -243,7 +186,7 @@ export default function SettingsGSC() {
                     {[
                         { label: 'Verificação', value: verificationTag ? '● Configurada' : '○ Não configurada', ok: !!verificationTag },
                         { label: 'URL do site', value: siteUrl || '○ Não informada', ok: !!siteUrl },
-                        { label: 'Service Account', value: serviceAccountJson ? '● JSON carregado' : '○ Não configurado', ok: !!serviceAccountJson },
+                        { label: 'Service Account', value: serviceAccountConfigured ? '● Secret configurado' : '○ Não configurado', ok: serviceAccountConfigured },
                     ].map(row => (
                         <div key={row.label} className="flex justify-between">
                             <span className="text-slate-500">{row.label}</span>
@@ -258,7 +201,7 @@ export default function SettingsGSC() {
                 <button
                     type="button"
                     onClick={handleTest}
-                    disabled={testing || !serviceAccountJson.trim() || !siteUrl.trim()}
+                    disabled={testing || !serviceAccountConfigured || !siteUrl.trim()}
                     className="px-5 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
                 >
                     {testing ? <Loader2 className="w-4 h-4 animate-spin" /> : '🔌'}
