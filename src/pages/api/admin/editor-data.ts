@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import authors from '../../../data/authors.json';
 import categories from '../../../data/categories.json';
 import siteConfig from '../../../data/siteConfig.json';
+import menu from '../../../data/menu.json';
 import home from '../../../data/home.json';
 import privacy from '../../../data/privacy.json';
 import terms from '../../../data/terms.json';
@@ -51,9 +52,10 @@ export const GET: APIRoute = async ({ url, request, locals }) => {
   const env = (locals as any).runtime?.env ?? {};
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   const type = url.searchParams.get('type');
-  if (!['authors', 'categories', 'siteConfig', 'home', 'privacy', 'terms'].includes(type || '')) return json({ error: 'Tipo de conteúdo inválido.' }, 400);
+  if (!['authors', 'categories', 'siteConfig', 'menu', 'home', 'privacy', 'terms'].includes(type || '')) return json({ error: 'Tipo de conteúdo inválido.' }, 400);
   try {
-    if (type === 'siteConfig') return json(siteConfig);
+    if (type === 'siteConfig') return env.DB ? json(await readSetting(env.DB, 'siteConfig', siteConfig)) : json(siteConfig);
+    if (type === 'menu') return env.DB ? json(await readSetting(env.DB, 'menu', menu)) : json(menu);
     if (type === 'home') {
       if (!env.DB) return json(home);
       return json(await readSetting(env.DB, 'home', home));
@@ -78,7 +80,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     const body = await request.json().catch(() => null) as any;
     const type = body?.type;
     const data = body?.data;
-    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : type === 'home' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'privacy' || type === 'terms' ? !validLegal(data) : true) {
+    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : type === 'home' || type === 'siteConfig' || type === 'menu' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'privacy' || type === 'terms' ? !validLegal(data) : true) {
       return json({ error: 'Dados inválidos para salvar.' }, 400);
     }
     const serialized = JSON.stringify(data);
