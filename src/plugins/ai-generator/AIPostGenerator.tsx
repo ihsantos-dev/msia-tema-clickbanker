@@ -374,7 +374,24 @@ export default function AIPostGenerator({ authors, categories }: Props) {
                             <h3 className="font-bold text-slate-800">Rascunho gerado pela IA</h3>
                             <p className="text-xs text-slate-500">Edite o Markdown abaixo. Este conteúdo ainda não foi salvo nem publicado.</p>
                         </div>
-                        <button type="button" onClick={() => navigator.clipboard.writeText(generatedDraft).then(() => triggerToast('Rascunho copiado.', 'success')).catch(() => setError('Não foi possível copiar o rascunho.'))} className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">Copiar texto</button>
+                        <div className="flex flex-wrap gap-2">
+                            <button type="button" onClick={() => navigator.clipboard.writeText(generatedDraft).then(() => triggerToast('Rascunho copiado.', 'success')).catch(() => setError('Não foi possível copiar o rascunho.'))} className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">Copiar texto</button>
+                            <button type="button" onClick={() => {
+                                try {
+                                    const selectedAuthor = authors.find(item => item.slug === author);
+                                    const selectedCategory = categories.find(item => item.slug === category);
+                                    sessionStorage.setItem('clickbanker_ai_draft', JSON.stringify({
+                                        title, slug,
+                                        author: selectedAuthor?.name || author,
+                                        category: selectedCategory?.name || category,
+                                        content: generatedDraft,
+                                    }));
+                                    window.location.assign('/admin/posts/new');
+                                } catch {
+                                    setError('Não foi possível transferir o rascunho para o editor. Copie o texto e tente novamente.');
+                                }
+                            }} className="px-3 py-2 rounded-lg bg-violet-600 text-xs font-semibold text-white hover:bg-violet-700">Abrir no editor de artigos</button>
+                        </div>
                     </div>
                     <textarea value={generatedDraft} onChange={e => setGeneratedDraft(e.target.value)} rows={24} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-4 font-mono text-sm text-slate-800 focus:outline-none focus:border-violet-500" />
                 </div>
