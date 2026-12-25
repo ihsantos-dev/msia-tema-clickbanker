@@ -35,6 +35,7 @@ As migrações SQL estão em `migrations/`. `0001_initial.sql` cria as tabelas d
 - Landing pages: painel e rota pública `/lp/{slug}` consultam a tabela `landing_pages` no D1; importação JSON inicial é idempotente. Imagens de depoimentos são enviadas ao R2.
 - Configurações gerais do site: editor salva em `app_settings` no D1; logo e favicon usam upload autenticado para R2.
 - Barra promocional: painel e componente público usam `app_settings` no D1.
+- Configurações de Cookie Consent, Custom Code, Google Tag, Meta Pixel, SEO e Social Share usam `app_settings` no D1; componentes públicos leem as opções do D1 em tempo de requisição, com fallback legado sem gravar de volta no JSON.
 - Produtos: categorias vêm do D1; imagens do catálogo são enviadas ao R2.
 - Consulta PA-API Amazon: `AMAZON_ACCESS_KEY` e `AMAZON_SECRET_KEY` são lidos somente dos Secrets do Worker; o painel não envia nem persiste essas chaves. O Associate Tag é obtido das configurações D1.
 - CMS de artigos: listagem, criação, edição, renomeação e exclusão por APIs autenticadas usando D1.
