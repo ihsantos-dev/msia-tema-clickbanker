@@ -10,7 +10,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
   const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
     status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
   });
-  if (!db) return json({ error: 'Banco D1 indisponível.' }, 503);
+  if (!db || !media) return json({ error: 'Bindings D1 e R2 são necessários para exportar o backup completo.' }, 503);
 
   try {
     const rows = await db.prepare(
