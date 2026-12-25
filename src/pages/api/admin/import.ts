@@ -48,6 +48,8 @@ export const POST: APIRoute = async ({ locals, request }) => {
     const zip = await JSZip.loadAsync(await file.arrayBuffer());
     const manifestFile = zip.file('manifest.json');
     if (!manifestFile) return json({ error: 'Backup inválido: manifest.json não encontrado.' }, 400);
+    const manifestSize = Number((manifestFile as any)._data?.uncompressedSize || 0);
+    if (manifestSize <= 0 || manifestSize > 50 * 1024 * 1024) return json({ error: 'O conteúdo do manifesto excede 50 MB.' }, 413);
     const manifest = JSON.parse(await manifestFile.async('string'));
     if (manifest?.version !== 2 || !Array.isArray(manifest.posts) || manifest.posts.length > 1000 ||
         !manifest.posts.every(validPost)) return json({ error: 'Formato de backup não suportado ou artigos inválidos.' }, 400);
@@ -55,7 +57,9 @@ export const POST: APIRoute = async ({ locals, request }) => {
     const entries = Object.values(zip.files).filter((entry: any) => !entry.dir && entry.name.startsWith('media/'));
     if (entries.length > 1000) return json({ error: 'O backup contém imagens demais.' }, 413);
     const imageItems: Array<{ name: string; key: string; size: number; mime: string; bytes: Uint8Array }> = [];
-    let totalSize = 0;
+    const postBytes = manifest.posts.reduce((sum: number, post: any) => sum + new TextEncoder().encode(post.content).byteLength, 0);
+    if (postBytes > 20 * 1024 * 1024) return json({ error: 'O conteúdo dos artigos excede 20 MB.' }, 413);
+    let totalSize = postBytes;
     for (const entry of entries as any[]) {
       const key = entry.name.slice('media/'.length);
       const parts = key.split('/');
