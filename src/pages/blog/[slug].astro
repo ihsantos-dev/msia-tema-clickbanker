@@ -27,7 +27,7 @@ export async function getStaticPaths() {
   const siteConfig = readData('siteConfig.json', {}) as any;
   // Se aluno escolheu URL limpa (sem /blog), nao geramos /blog/X
   if (siteConfig.postUrlPrefix !== 'blog') return [];
-  const posts = await getCollection('blog');
+  const posts = await getCollection('blog', ({ data }) => data.draft !== true);
   return posts.map((post) => ({
     params: { slug: post.slug },
     props: post,
