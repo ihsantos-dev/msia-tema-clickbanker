@@ -132,3 +132,9 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 - Não migrar automaticamente dados pessoais de arquivos versionados para produção sem revisão e autorização.
 - Não inserir tokens, service-account JSON ou chaves em `pluginsConfig.json`.
 - O deploy permanece bloqueado até substituir os placeholders, provisionar D1/R2, aplicar as migrações e validar o runtime Cloudflare com os recursos reais.
+
+### Segurança operacional adicional
+
+- Login administrativo: a tabela `admin_login_attempts` (migração `0004`) registra tentativas por hash SHA-256 do IP, com janela de 15 minutos e bloqueio após 10 tentativas. O endpoint exige D1 e `ADMIN_SECRET`; sem esses recursos, retorna indisponibilidade em vez de desativar silenciosamente a proteção.
+- CSRF: requisições mutáveis para `/api/admin` exigem o cabeçalho `Origin` igual à origem da requisição recebida pelo Worker.
+- Cron: o handler agendado não usa mais domínio de exemplo. Exige `SITE_URL` HTTPS real e `CRON_SECRET`; se estiverem ausentes ou inválidos, a execução falha explicitamente sem chamar um destino fictício.
