@@ -68,10 +68,12 @@ export const PUT: APIRoute = async ({ request, locals }) => {
       seen.add(p.slug);
     }
 
+    // Desativa primeiro; não exclui registros porque landing_pages pode
+    // referenciar produtos e a FK deve permanecer íntegra.
     const statements = [
-      db.prepare('DELETE FROM products').bind(),
+      db.prepare('UPDATE products SET active = 0').bind(),
       ...products.map((p: Product) => db.prepare(
-        "INSERT INTO products (slug, data_json, active, updated_at) VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+        "INSERT INTO products (slug, data_json, active, updated_at) VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(slug) DO UPDATE SET data_json = excluded.data_json, active = excluded.active, updated_at = excluded.updated_at"
       ).bind(p.slug, JSON.stringify(p), p.active === false ? 0 : 1)),
     ];
     await db.batch(statements);
