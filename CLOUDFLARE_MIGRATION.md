@@ -9,7 +9,7 @@ Este repositório está sendo adaptado do Vercel para Cloudflare em etapas. A br
 - **D1:** produtos, landing pages, cliques, leads, histórico de sequências, configurações operacionais, redirecionamentos e rate limits.
 - **R2:** imagens e arquivos enviados pelo painel, com acesso público por `/media/*` e upload autenticado pelo painel.
 - **Secrets do Worker:** ADMIN_SECRET, BREVO_API_KEY, CRON_SECRET, credenciais OpenAI/Pexels, Google e chaves de afiliados. Nunca colocar esses valores em arquivos versionados.
-- **Cron Triggers:** execução das sequências de e-mail, com idempotência persistida em D1.
+- **Cron Triggers:** execução diária das sequências de e-mail pelo handler `scheduled` em `src/worker.ts`, com idempotência persistida em D1.
 - **GitHub:** código e conteúdo público versionado quando isso fizer sentido; nunca leads, histórico de envio ou segredos.
 
 ## Geração de artigos com Workers AI
@@ -45,7 +45,7 @@ As migrações SQL estão em `migrations/`. `0001_initial.sql` cria as tabelas d
 - Métricas administrativas de cliques: leitura em D1.
 - Inscrição pública `/api/subscribe`: grava inscritos em D1, aplica limite por IP com hash e tenta sincronizar com Brevo quando o Secret está disponível.
 - Painel de leads: lê inscritos ativos do D1.
-- Processamento de sequências: lê inscritos e registra resultado por inscrito/sequência em D1; falhas podem ser reprocessadas e envios bem-sucedidos não são repetidos.
+- Processamento de sequências: lê inscritos e registra resultado por inscrito/sequência em D1; falhas podem ser reprocessadas e envios bem-sucedidos não são repetidos. O Worker encaminha o Cron Trigger diário `0 8 * * *` para `/api/cron/process-sequences` com `CRON_SECRET`.
 - Estatísticas das sequências: agregadas a partir do histórico D1.
 - Envio de teste/individual e conexão Brevo: usam `BREVO_API_KEY` do ambiente do Worker, não uma chave enviada pelo navegador ou gravada no repositório.
 
@@ -96,7 +96,7 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 
 - O `database_id` do Wrangler é intencionalmente um placeholder e precisa ser substituído pelo ID real do D1 antes de qualquer deploy.
 - O arquivo `bun.lock` ainda precisa ser regenerado com Bun após a troca de dependências.
-- O workflow de validação de build está ativo; os resultados devem ser conferidos no GitHub Actions para cada novo HEAD antes de merge.
+- O workflow de validação executa `astro build` e `wrangler deploy --dry-run` para validar o bundle Worker; os resultados devem ser conferidos no GitHub Actions para cada novo HEAD antes de merge.
 - As definições de sequências e alguns dados de remetente ainda são importados dos JSON versionados no build; a migração dessas configurações para D1 é uma etapa futura.
 - O agendamento Cron Trigger ainda precisa ser configurado na infraestrutura Cloudflare.
 - API genérica `/api/admin/github` desativada (HTTP 410); as telas migradas usam endpoints tipados D1/R2.
