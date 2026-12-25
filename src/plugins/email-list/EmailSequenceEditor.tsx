@@ -91,6 +91,7 @@ export default function EmailSequenceEditor() {
                 ...fullConfig,
                 emailList: {
                     ...fullConfig?.emailList,
+                    brevoApiKey: '',
                     sequences,
                 },
             };
@@ -176,7 +177,7 @@ export default function EmailSequenceEditor() {
                 <div>
                     <p className="font-bold text-violet-800 text-sm">Sequência automática</p>
                     <p className="text-violet-700 text-xs mt-0.5 leading-relaxed">
-                        Emails processados diariamente às 08:00 UTC via Vercel Cron.
+                        Emails processados pelo Cron do Cloudflare. O agendamento será configurado na etapa de infraestrutura.
                         {lastRunAt && (
                             <> Última execução: <span className="font-semibold">{new Date(lastRunAt).toLocaleString('pt-BR')}</span>.</>
                         )}
