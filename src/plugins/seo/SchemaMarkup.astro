@@ -6,6 +6,7 @@
  * Schemas: Article, BreadcrumbList, WebSite (SearchAction).
  */
 import { readData } from '../../lib/readData';
+import { readRuntimeSetting } from '../../lib/runtimeSettings';
 import { normalizeCategories, getCategorySlug } from '../../lib/categorySlug';
 import { parseVideoUrl } from '../../lib/videoEmbed';
 
@@ -24,7 +25,11 @@ interface Props {
 const { title, description, url, image, datePublished, dateModified, authorName, category, videoUrl } = Astro.props;
 
 const pluginsConfig = readData('pluginsConfig.json', {}) as any;
-const seoConfig = pluginsConfig?.seo;
+const legacyPluginSettings = {
+  seo: pluginsConfig.seo || {},
+};
+const pluginSettings = await readRuntimeSetting(Astro.locals, 'pluginSettings', legacyPluginSettings);
+const seoConfig = pluginSettings?.seo;
 const enabled = seoConfig?.enabled !== false;
 const articleSchema = seoConfig?.articleSchema !== false;
 const breadcrumbSchema = seoConfig?.breadcrumbSchema !== false;
