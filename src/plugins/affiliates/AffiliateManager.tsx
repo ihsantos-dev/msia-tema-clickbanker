@@ -11,11 +11,8 @@ import {
   ToggleLeft, ToggleRight, ShoppingCart, Copy, Settings, Package,
   Tag, Zap, Eye, TrendingUp,
 } from 'lucide-react';
-import { githubApi } from '../../lib/adminApi';
 import { triggerToast } from '../../components/admin/CmsToaster';
 
-const PRODUCTS_PATH = 'src/data/affiliateProducts.json';
-const CONFIG_PATH = 'src/data/pluginsConfig.json';
 
 interface ExtraLink {
   label: string;
@@ -43,8 +40,6 @@ interface Product {
 interface AffiliateConfig {
   enabled: boolean;
   amazonTag: string;
-  amazonAccessKey: string;
-  amazonSecretKey: string;
   defaultButtonText: string;
   buttonColor: string;
   showPrices: boolean;
@@ -58,8 +53,6 @@ interface AffiliateConfig {
 const defaultConfig: AffiliateConfig = {
   enabled: true,
   amazonTag: '',
-  amazonAccessKey: '',
-  amazonSecretKey: '',
   defaultButtonText: 'Ver na Amazon',
   buttonColor: '#FF9900',
   showPrices: true,
@@ -244,9 +237,6 @@ const labelClass = 'block text-xs font-bold text-slate-500 uppercase tracking-wi
 export default function AffiliateManager() {
   const [tab, setTab] = useState<'products' | 'settings'>('products');
   const [products, setProducts] = useState<Product[]>([]);
-  const [productsSha, setProductsSha] = useState('');
-  const [configSha, setConfigSha] = useState('');
-  const [fullConfig, setFullConfig] = useState<any>(null);
   const [config, setConfig] = useState<AffiliateConfig>(defaultConfig);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -260,39 +250,39 @@ export default function AffiliateManager() {
   const [showForm, setShowForm] = useState(false);
   const [asinInput, setAsinInput] = useState('');
   const [importing, setImporting] = useState(false);
-  const [showSecretKey, setShowSecretKey] = useState(false);
 
   const activeCount = products.filter(p => p.enabled !== false).length;
 
   useEffect(() => {
     Promise.all([
-      githubApi('read', PRODUCTS_PATH).catch(() => null),
-      githubApi('read', CONFIG_PATH).catch(() => null),
-    ]).then(([prodData, cfgData]) => {
-      if (prodData) {
-        const arr = JSON.parse(prodData.content);
-        setProducts(Array.isArray(arr) ? arr : []);
-        setProductsSha(prodData.sha);
-      }
-      if (cfgData) {
-        const cfg = JSON.parse(cfgData.content);
-        setFullConfig(cfg);
-        setConfigSha(cfgData.sha);
-        if (cfg.affiliates) setConfig({ ...defaultConfig, ...cfg.affiliates });
-      }
-    }).finally(() => setLoading(false));
+      fetch('/api/admin/affiliate-products', { credentials: 'include' }).then(async r => {
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Falha ao carregar produtos afiliados.');
+        return data.products;
+      }),
+      fetch('/api/admin/affiliate-settings', { credentials: 'include' }).then(async r => {
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Falha ao carregar configurações.');
+        return data;
+      }),
+    ]).then(([items, settings]) => {
+      setProducts(Array.isArray(items) ? items : []);
+      setConfig({ ...defaultConfig, ...settings });
+    }).catch((err: any) => setError(err.message || 'Não foi possível carregar os dados de afiliados.'))
+      .finally(() => setLoading(false));
   }, []);
 
   const saveProducts = async (newList: Product[]) => {
     setSaving(true);
     setError('');
     try {
-      const res = await githubApi('write', PRODUCTS_PATH, {
-        content: JSON.stringify(newList, null, 2),
-        sha: productsSha || undefined,
-        message: 'CMS: Update affiliate products',
+      const res = await fetch('/api/admin/affiliate-products', {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ products: newList }),
       });
-      setProductsSha(res.sha || productsSha);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Falha ao salvar produtos.');
       setProducts(newList);
       triggerToast('Produtos salvos!', 'success', 100);
     } catch (err: any) {
@@ -304,18 +294,16 @@ export default function AffiliateManager() {
   };
 
   const saveConfig = async () => {
-    if (!fullConfig) return;
     setSavingConfig(true);
     setError('');
     try {
-      const newFullConfig = { ...fullConfig, affiliates: config };
-      const res = await githubApi('write', CONFIG_PATH, {
-        content: JSON.stringify(newFullConfig, null, 4),
-        sha: configSha || undefined,
-        message: 'CMS: Update affiliates config',
+      const res = await fetch('/api/admin/affiliate-settings', {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: config }),
       });
-      setConfigSha(res.sha || configSha);
-      setFullConfig(newFullConfig);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Falha ao salvar configurações.');
       triggerToast('Configurações salvas!', 'success', 100);
     } catch (err: any) {
       setError(err.message);
@@ -335,8 +323,6 @@ export default function AffiliateManager() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           asin,
-          accessKey: config.amazonAccessKey || undefined,
-          secretKey: config.amazonSecretKey || undefined,
           partnerTag: config.amazonTag || undefined,
         }),
       });
@@ -1129,49 +1115,10 @@ export default function AffiliateManager() {
             />
           </div>
 
-          {/* PA-API credentials */}
-          <div className="border border-slate-200 rounded-2xl p-5 space-y-4">
-            <div className="flex items-center gap-2 mb-1">
-              <KeyRound className="w-4 h-4 text-amber-500" />
-              <p className="text-sm font-bold text-slate-700">Credenciais PA-API 5.0</p>
-              <span className="ml-auto text-xs text-slate-400">Necessário para "Importar da Amazon"</span>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className={labelClass}>Access Key</label>
-                <input
-                  type="text"
-                  value={config.amazonAccessKey}
-                  onChange={e => setConfig(c => ({ ...c, amazonAccessKey: e.target.value }))}
-                  className={`${inputClass} font-mono`}
-                  placeholder="AKIAIOSFODNN7EXAMPLE"
-                  autoComplete="off"
-                />
-              </div>
-              <div>
-                <label className={labelClass}>Secret Key</label>
-                <div className="relative">
-                  <input
-                    type={showSecretKey ? 'text' : 'password'}
-                    value={config.amazonSecretKey}
-                    onChange={e => setConfig(c => ({ ...c, amazonSecretKey: e.target.value }))}
-                    className={`${inputClass} font-mono pr-10`}
-                    placeholder="wJalrXUtnFEMI/K7MDENG/bPxRfiCY"
-                    autoComplete="new-password"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowSecretKey(v => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                  >
-                    {showSecretKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-            </div>
-            <p className="text-xs text-slate-400 mt-1 ml-0.5">
-              As chaves são salvas no <code className="font-mono">pluginsConfig.json</code> do seu repositório. Mantenha-o privado.
-            </p>
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            As credenciais privadas da Amazon não são armazenadas neste painel nem no repositório.
+            Para habilitar a importação automática, configure <code>AMAZON_ACCESS_KEY</code> e
+            <code>AMAZON_SECRET_KEY</code> como Secrets do Cloudflare Worker.
           </div>
 
           <div className="border-t border-slate-100 pt-5">
