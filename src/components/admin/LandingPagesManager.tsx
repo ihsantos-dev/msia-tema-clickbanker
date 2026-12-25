@@ -1005,6 +1005,7 @@ function AvatarInput({ value, onChange }: { value: string; onChange: (url: strin
     try {
       const form = new FormData();
       form.append('file', file);
+      form.append('folder', 'avatars');
       const response = await fetch('/api/admin/media/upload', { method: 'POST', credentials: 'include', body: form });
       const data = await response.json();
       if (!response.ok || !data.url) throw new Error(data.error || 'Falha ao enviar avatar para R2.');
