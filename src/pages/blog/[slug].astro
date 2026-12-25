@@ -23,18 +23,27 @@ const inlineConfig = pluginsConfig?.emailList?.inline;
 const inlineEnabled = inlineConfig?.enabled === true;
 const inlinePosition = Number(inlineConfig?.position ?? 3);
 
-export async function getStaticPaths() {
-  const siteConfig = readData('siteConfig.json', {}) as any;
-  // Se aluno escolheu URL limpa (sem /blog), nao geramos /blog/X
-  if (siteConfig.postUrlPrefix !== 'blog') return [];
-  const posts = await getCollection('blog', ({ data }) => data.draft !== true);
-  return posts.map((post) => ({
-    params: { slug: post.slug },
-    props: post,
-  }));
-}
-const post = Astro.props;
-const { Content } = await post.render();
+const slug = Astro.params.slug || '';
+const siteConfig = readData('siteConfig.json', {}) as any;
+if (siteConfig.postUrlPrefix !== 'blog') return Astro.redirect(`/${slug}`, 301);
+const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+let dbPost: any = null;
+if (runtimeEnv.DB && slug) dbPost = await runtimeEnv.DB.prepare('SELECT slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json FROM blog_posts WHERE slug=?').bind(slug).first();
+if (dbPost?.draft === 1) return new Response('Not found', { status: 404 });
+const legacyPosts = await getCollection('blog', ({ data }) => data.draft !== true);
+const legacyPost = legacyPosts.find((item: any) => item.slug === slug);
+if (!dbPost && !legacyPost) return new Response('Not found', { status: 404 });
+const metadata = dbPost ? JSON.parse(dbPost.metadata_json || '{}') : {};
+const post: any = dbPost ? {
+  slug: dbPost.slug, body: dbPost.content_html,
+  data: { title: dbPost.title, description: dbPost.description, pubDate: dbPost.pub_date,
+    updatedDate: dbPost.updated_date, heroImage: dbPost.hero_image, category: dbPost.category,
+    author: dbPost.author, draft: false, productSlug: metadata.productSlug,
+    comparedProductSlugs: metadata.comparedProductSlugs || [], featuredProductSlugs: metadata.featuredProductSlugs || [],
+    affiliate: metadata.affiliate !== false, videoUrl: metadata.videoUrl, videoPosition: metadata.videoPosition }
+} : legacyPost;
+let Content: any = null;
+if (!dbPost && legacyPost) Content = (await legacyPost.render()).Content;
 
 const currentAuthor = authorsData.find((a: any) => a.id === post.data.author) || authorsData[0] || {
   name: 'Equipe',
@@ -137,8 +146,10 @@ const processedHtml = isHtmlBody && hasShortcodes(rawBody) ? renderShortcodes(ra
             <div class="post-content clearfix">
               {processedHtml ? (
                 <Fragment set:html={processedHtml} />
-              ) : (
+              ) : Content ? (
                 <Content />
+              ) : (
+                <Fragment set:html={rawBody} />
               )}
             </div>
             {inlineEnabled && (
