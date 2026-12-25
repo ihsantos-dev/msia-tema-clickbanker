@@ -10,10 +10,7 @@ import {
     Plus, Trash2, Send, Loader2, CheckCircle, AlertCircle, Save,
     Mail, Calendar, Clock
 } from 'lucide-react';
-import { githubApi } from '../../lib/adminApi';
 import { triggerToast } from '../../components/admin/CmsToaster';
-
-const CONFIG_PATH = 'src/data/pluginsConfig.json';
 
 interface EmailItem {
     id: string;
@@ -24,8 +21,6 @@ interface EmailItem {
 
 export default function EmailSequenceEditor() {
     const [emails, setEmails] = useState<EmailItem[]>([]);
-    const [fileSha, setFileSha] = useState('');
-    const [fullConfig, setFullConfig] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
@@ -38,15 +33,15 @@ export default function EmailSequenceEditor() {
 
     useEffect(() => {
         Promise.all([
-            githubApi('read', CONFIG_PATH),
+            fetch('/api/admin/plugins/email-list/sequences').then(async r => {
+                const data = await r.json();
+                if (!r.ok) throw new Error(data.message || 'Não foi possível carregar as sequências.');
+                return data;
+            }),
             fetch('/api/admin/plugins/email-list/sequence-status').then(r => r.ok ? r.json() : null).catch(() => null),
         ])
             .then(([data, stats]) => {
-                const config = JSON.parse(data.content);
-                setFullConfig(config);
-                setFileSha(data.sha);
-                const sequences = config?.emailList?.sequences ?? [];
-                setEmails(sequences.map((s: any, i: number) => ({
+                setEmails((data.sequences ?? []).map((s: any, i: number) => ({
                     id: `seq_${i}_${Date.now()}`,
                     subject: s.subject ?? '',
                     body: s.body ?? '',
@@ -87,21 +82,13 @@ export default function EmailSequenceEditor() {
                 body: e.body.trim(),
                 delayDays: Number(e.delayDays),
             }));
-            const updated = {
-                ...fullConfig,
-                emailList: {
-                    ...fullConfig?.emailList,
-                    brevoApiKey: '',
-                    sequences,
-                },
-            };
-            const res = await githubApi('write', CONFIG_PATH, {
-                content: JSON.stringify(updated, null, 4),
-                sha: fileSha,
-                message: 'CMS: Update email sequences',
+            const res = await fetch('/api/admin/plugins/email-list/sequences', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sequences }),
             });
-            setFileSha(res.sha ?? fileSha);
-            setFullConfig(updated);
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.message || 'Não foi possível salvar as sequências.');
             setSaved(true);
             triggerToast('Sequência salva!', 'success', 100);
             setTimeout(() => setSaved(false), 3000);
@@ -162,7 +149,7 @@ export default function EmailSequenceEditor() {
         </div>
     );
 
-    if (error && !fullConfig) return (
+    if (error) return (
         <div className="bg-red-50 text-red-700 p-6 rounded-2xl border border-red-200 flex gap-3">
             <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
             <p className="text-sm">{error}</p>
