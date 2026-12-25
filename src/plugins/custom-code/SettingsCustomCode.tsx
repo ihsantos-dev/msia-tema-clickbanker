@@ -82,7 +82,7 @@ export default function SettingsCustomCode() {
       if (!response.ok) throw new Error(result.error || 'Falha ao salvar configurações no D1.');
             setFullConfig(updated);
             setSaved(true);
-            triggerToast('Código salvo! Vai aparecer no site após o próximo deploy (~2min).', 'success', 100);
+            triggerToast('Código salvo no D1! A alteração será aplicada nas próximas páginas carregadas.', 'success', 100);
             setTimeout(() => setSaved(false), 4000);
         } catch (err: any) {
             setError(err.message);
