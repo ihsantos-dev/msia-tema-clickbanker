@@ -11,7 +11,7 @@ export const POST:APIRoute=async({locals,request})=>{
   const ext=types[file.type];if(!ext)return json({error:'Formato não permitido. Use JPG, PNG, WebP, GIF ou AVIF.'},415);
   if(file.size<=0||file.size>8*1024*1024)return json({error:'A imagem deve ter até 8 MB.'},413);
   const b=new Uint8Array(await file.arrayBuffer()),sig=String.fromCharCode(...b.slice(0,12));
-  const valid=file.type==='image/jpeg'?b[0]===255&&b[1]===216:file.type==='image/png'?sig.startsWith('\x89PNG'):file.type==='image/gif'?sig.startsWith('GIF8'):file.type==='image/webp'?sig.startsWith('RIFF')&&sig.slice(8,12)==='WEBP':sig.slice(4,8)==='ftyp';
+  const valid=file.type==='image/jpeg'?b[0]===255&&b[1]===216:file.type==='image/png'?sig.startsWith('\x89PNG'):file.type==='image/gif'?sig.startsWith('GIF8'):file.type==='image/webp'?sig.startsWith('RIFF')&&sig.slice(8,12)==='WEBP':file.type==='image/avif'?sig.slice(4,8)==='ftyp'&&(sig.slice(8,12)==='avif'||sig.slice(8,12)==='avis'):false;
   if(!valid)return json({error:'O conteúdo não corresponde ao formato informado.'},415);
   const key='blog/'+new Date().toISOString().slice(0,10)+'/'+crypto.randomUUID()+'.'+ext;
   await bucket.put(key,b,{httpMetadata:{contentType:file.type,cacheControl:'public, max-age=31536000, immutable'}});
