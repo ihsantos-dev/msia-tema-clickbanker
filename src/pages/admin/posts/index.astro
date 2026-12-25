@@ -4,5 +4,5 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import PostsManager from '../../../components/admin/PostsManager';
 ---
 <AdminLayout title="Artigos" activeSection="posts">
-    <PostsManager client:load />
+    <PostsManager legacyPosts={legacyPosts} client:load />
 </AdminLayout>
