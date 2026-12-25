@@ -31,12 +31,19 @@ export const POST: APIRoute = async ({ request, locals }) => {
         if (origin && origin !== new URL(request.url).origin) {
             return json({ success: false, error: 'Origem da solicitação inválida.' }, 403);
         }
-        const contentLength = Number(request.headers.get('content-length') || 0);
-        if (contentLength > 64 * 1024) return json({ success: false, error: 'Solicitação muito grande.' }, 413);
+        let rawBody = '';
+        try {
+            rawBody = await request.text();
+        } catch {
+            return json({ success: false, error: 'Não foi possível ler a solicitação.' }, 400);
+        }
+        if (new TextEncoder().encode(rawBody).byteLength > 64 * 1024) {
+            return json({ success: false, error: 'Solicitação muito grande.' }, 413);
+        }
 
         let body: Record<string, any>;
         try {
-            body = await request.json() as Record<string, any>;
+            body = JSON.parse(rawBody) as Record<string, any>;
         } catch {
             return json({ success: false, error: 'Corpo JSON inválido.' }, 400);
         }
@@ -46,10 +53,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
         }
 
         const postType = body.postType === 'commercial' ? 'commercial' : 'informational';
-        const commercialSubType = body.commercialSubType === 'spr' ? 'spr' : 'guia-melhores';
-        if (postType === 'commercial' && !['guia-melhores', 'spr'].includes(commercialSubType)) {
+        if (postType === 'commercial' && !['guia-melhores', 'spr'].includes(body.commercialSubType)) {
             return json({ success: false, error: 'Subtipo comercial inválido.' }, 400);
         }
+        const commercialSubType = body.commercialSubType as 'guia-melhores' | 'spr' | undefined;
         if (typeof body.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.slug.trim()) || body.slug.length > 180) {
             return json({ success: false, error: 'Informe um slug válido.' }, 400);
         }
@@ -107,7 +114,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
         return json({ success: true, title, slug: typeof body.slug === 'string' ? body.slug.trim() : '', author: typeof body.author === 'string' ? body.author.trim() : '', category: typeof body.category === 'string' ? body.category.trim() : '', content, model, status: 'draft' });
     } catch (error) {
-        const message = error instanceof Error ? error.message : 'Erro desconhecido.';
-        return json({ success: false, error: message.slice(0, 240) }, 502);
+        return json({ success: false, error: 'Não foi possível gerar o rascunho. Verifique a configuração e tente novamente.' }, 502);
     }
 };
