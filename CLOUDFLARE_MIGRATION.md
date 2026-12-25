@@ -28,7 +28,7 @@ As migrações SQL estão em `migrations/`. `0001_initial.sql` cria as tabelas d
 
 - Catálogo administrativo de produtos: leitura e gravação em D1.
 - CMS de artigos: listagem, criação, edição, renomeação e exclusão por APIs autenticadas usando D1.
-- Autores, categorias, textos da página inicial, política de privacidade e termos de uso: leitura e gravação em `app_settings` no D1, com importação inicial idempotente dos JSONs legados. As páginas públicas de artigos, categorias, home e documentos legais consultam esses dados no D1. Fotos de autores são enviadas para R2. O editor salva o conteúdo e metadados em `blog_posts`; artigos publicados no D1 são lidos pelas páginas públicas de artigo, home, arquivo e categorias.
+- Autores, categorias, textos da página inicial, páginas Sobre e Contato, política de privacidade e termos de uso: leitura e gravação em `app_settings` no D1, com fallback/importação inicial dos JSONs legados. As páginas públicas de artigos, categorias, home e documentos legais consultam esses dados no D1. Fotos de autores são enviadas para R2. O editor salva o conteúdo e metadados em `blog_posts`; artigos publicados no D1 são lidos pelas páginas públicas de artigo, home, arquivo e categorias.
 - Upload de capa e imagens inline: envio autenticado para o bucket R2 `clickbanker-uploads`; arquivos são servidos em `/media/*` com cache imutável e validação de tipo/tamanho.
 - Redirecionamento afiliado `/go/{slug}`: consulta produtos e registra cliques em D1.
 - Métricas administrativas de cliques: leitura em D1.
