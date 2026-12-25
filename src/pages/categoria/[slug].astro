@@ -11,10 +11,16 @@ import {
   type CategoryEntry,
 } from '../../lib/categorySlug';
 
-const rawCats = readData('categories.json', []);
+const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+let rawCats: any = readData('categories.json', []);
+if (runtimeEnv.DB) {
+  try {
+    const row = await runtimeEnv.DB.prepare("SELECT setting_json FROM app_settings WHERE setting_key='categories'").first();
+    if (row?.setting_json) rawCats = JSON.parse(row.setting_json);
+  } catch { /* Usa categorias legadas até a migração D1 estar disponível. */ }
+}
 const registered = normalizeCategories(rawCats);
 const legacyPosts = await getCollection('blog', ({ data }) => data.draft !== true);
-const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
 let storedPosts: any[] = [];
 if (runtimeEnv.DB) {
   try {
