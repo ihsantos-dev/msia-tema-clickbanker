@@ -2,7 +2,6 @@
 import { FileText, Plus, Search, Loader2, Trash2, Edit3, AlertCircle, Save, ChevronUp, ChevronDown, Check, X, ExternalLink } from 'lucide-react';
 import { triggerToast } from './CmsToaster';
 import { confirmDialog } from './CmsDialog';
-import { githubApi } from '../../lib/adminApi';
 import { normalizeCategories } from '../../lib/categorySlug';
 import { marked } from 'marked';
 
@@ -33,20 +32,16 @@ export default function PostsManager({ legacyPosts = [] }: { legacyPosts?: any[]
     const fetchInitialData = async () => {
         setLoading(true);
         try {
-            const [authRes, catRes, postsRes] = await Promise.allSettled([
-                githubApi('read', 'src/data/authors.json'),
-                githubApi('read', 'src/data/categories.json'),
+            const [authRes, catRes, response] = await Promise.all([
+                fetch('/api/admin/editor-data?type=authors', { cache: 'no-store' }),
+                fetch('/api/admin/editor-data?type=categories', { cache: 'no-store' }),
                 fetch('/api/admin/posts', { cache: 'no-store' }),
             ]);
-            if (authRes.status === 'fulfilled' && authRes.value?.content) {
-                try { const parsed = JSON.parse(authRes.value.content); if (Array.isArray(parsed)) setAuthors(parsed); } catch {}
-            }
+            if (authRes.ok) { const parsed = await authRes.json(); if (Array.isArray(parsed)) setAuthors(parsed); }
             const allCategories = new Set<string>();
-            if (catRes.status === 'fulfilled' && catRes.value?.content) {
-                try { normalizeCategories(JSON.parse(catRes.value.content)).forEach(c => allCategories.add(c.name)); } catch {}
-            }
-            if (postsRes.status === 'fulfilled') {
-                const response = postsRes.value;
+            if (catRes.ok) normalizeCategories(await catRes.json()).forEach(c => allCategories.add(c.name));
+            {
+                
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.error || 'Não foi possível carregar os artigos do D1.');
                 const enriched = (Array.isArray(data) ? data : []).map((p: any) => {
@@ -120,8 +115,8 @@ export default function PostsManager({ legacyPosts = [] }: { legacyPosts?: any[]
      */
     const createSlugRedirect = async (oldSlug: string, newSlug: string) => {
         try {
-            const cfgRes = await githubApi('read', 'src/data/siteConfig.json').catch(() => null);
-            const cfg = cfgRes?.content ? JSON.parse(cfgRes.content) : {};
+            const cfgRes = await fetch('/api/admin/editor-data?type=siteConfig', { cache: 'no-store' });
+            const cfg = cfgRes.ok ? await cfgRes.json() : {};
             const prefix = String(cfg.postUrlPrefix || '').replace(/^\/+|\/+$/g, '');
             const oldUrl = prefix ? `/${prefix}/${oldSlug}` : `/${oldSlug}`;
             const newUrl = prefix ? `/${prefix}/${newSlug}` : `/${newSlug}`;
