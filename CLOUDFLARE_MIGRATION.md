@@ -29,9 +29,12 @@ As migrações SQL estão em `migrations/`. `0001_initial.sql` cria as tabelas d
 - Catálogo administrativo de produtos ClickBank: leitura e gravação em D1; categorias são lidas de `app_settings` e imagens usam R2.
 - Landing pages: painel usa `/api/admin/landing-pages`, com importação inicial do JSON legado e gravação em D1; `/lp/{slug}` usa SSR e consulta `landing_pages` + `products` no D1. Vínculos antigos com produtos inexistentes são preservados no JSON e ficam sem FK até serem corrigidos no painel.
 - Configurações gerais: `ConfigEditor` usa `/api/admin/editor-data` e salva em D1; logo/favicon são enviados ao bucket R2.
+- Barra promocional: `PromoBarEditor` salva `promoBar` via `/api/admin/editor-data`; `PromoBar.astro` lê a configuração no D1.
+- Uploads do CMS, produtos, landing pages e imagens gerais usam a rota autenticada `/api/admin/media/upload` e R2, com pastas permitidas no bucket.
 - Catálogo de afiliados Amazon: nova tabela `affiliate_products`; painel administrativo e renderizador público leem e gravam no D1. Preferências de afiliados ficam em `app_settings` (`affiliates`).
 - Landing pages: painel e rota pública `/lp/{slug}` consultam a tabela `landing_pages` no D1; importação JSON inicial é idempotente. Imagens de depoimentos são enviadas ao R2.
 - Configurações gerais do site: editor salva em `app_settings` no D1; logo e favicon usam upload autenticado para R2.
+- Barra promocional: painel e componente público usam `app_settings` no D1.
 - Produtos: categorias vêm do D1; imagens do catálogo são enviadas ao R2.
 - Consulta PA-API Amazon: `AMAZON_ACCESS_KEY` e `AMAZON_SECRET_KEY` são lidos somente dos Secrets do Worker; o painel não envia nem persiste essas chaves. O Associate Tag é obtido das configurações D1.
 - CMS de artigos: listagem, criação, edição, renomeação e exclusão por APIs autenticadas usando D1.
