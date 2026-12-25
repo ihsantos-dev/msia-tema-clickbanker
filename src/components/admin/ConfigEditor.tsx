@@ -33,6 +33,7 @@ export default function ConfigEditor() {
             const uploadImage = async (file: File) => {
                 const form = new FormData();
                 form.append('file', file);
+                form.append('folder', 'site');
                 const response = await fetch('/api/admin/media/upload', { method: 'POST', credentials: 'include', body: form });
                 const data = await response.json();
                 if (!response.ok || !data.url) throw new Error(data.error || 'Falha ao enviar imagem para o armazenamento.');
