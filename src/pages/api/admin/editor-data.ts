@@ -2,15 +2,71 @@ import type { APIRoute } from 'astro';
 import authors from '../../../data/authors.json';
 import categories from '../../../data/categories.json';
 import siteConfig from '../../../data/siteConfig.json';
+import { validateSession } from '../../../lib/auth';
 
 export const prerender = false;
-export const GET: APIRoute = async ({ url }) => {
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+});
+async function authorized(request: Request, env: any) {
+  const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
+    .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
+  return validateSession(cookie, env.ADMIN_SECRET);
+}
+async function readSetting(db: any, key: string, fallback: unknown) {
+  const row = await db.prepare('SELECT setting_json FROM app_settings WHERE setting_key=?').bind(key).first();
+  if (row?.setting_json) return JSON.parse(row.setting_json);
+  await db.prepare("INSERT INTO app_settings(setting_key,setting_json) VALUES(?,?) ON CONFLICT(setting_key) DO NOTHING")
+    .bind(key, JSON.stringify(fallback)).run();
+  return fallback;
+}
+function validCategories(value: any) {
+  return Array.isArray(value) && value.length <= 300 && value.every(item =>
+    item && typeof item === 'object' && typeof item.name === 'string' && item.name.trim().length > 0 &&
+    item.name.length <= 120 && typeof item.slug === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.slug) &&
+    (item.description === undefined || (typeof item.description === 'string' && item.description.length <= 1000))
+  );
+}
+function validAuthors(value: any) {
+  return Array.isArray(value) && value.length <= 300 && value.every(item =>
+    item && typeof item === 'object' && typeof item.name === 'string' && item.name.trim().length > 0 &&
+    item.name.length <= 160 && (item.id === undefined || (typeof item.id === 'string' && item.id.length <= 120)) &&
+    (item.avatar === undefined || (typeof item.avatar === 'string' && item.avatar.length <= 2048)) &&
+    (item.bio === undefined || (typeof item.bio === 'string' && item.bio.length <= 4000))
+  );
+}
+export const GET: APIRoute = async ({ url, request, locals }) => {
+  const env = (locals as any).runtime?.env ?? {};
+  if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   const type = url.searchParams.get('type');
-  const data = type === 'authors' ? authors : type === 'categories' ? categories : type === 'siteConfig' ? siteConfig : null;
-  if (!data) return new Response(JSON.stringify({ error: 'Tipo de conteúdo inválido.' }), {
-    status: 400, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
-  });
-  return new Response(JSON.stringify(data), {
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
-  });
+  if (!['authors', 'categories', 'siteConfig'].includes(type || '')) return json({ error: 'Tipo de conteúdo inválido.' }, 400);
+  try {
+    if (type === 'siteConfig') return json(siteConfig);
+    if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
+    const data = await readSetting(env.DB, type, type === 'authors' ? authors : categories);
+    return json(data);
+  } catch {
+    return json({ error: 'Não foi possível carregar os dados auxiliares do editor.' }, 500);
+  }
+};
+export const PUT: APIRoute = async ({ request, locals }) => {
+  const env = (locals as any).runtime?.env ?? {};
+  if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
+  if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
+  try {
+    const body = await request.json().catch(() => null) as any;
+    const type = body?.type;
+    const data = body?.data;
+    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : true) {
+      return json({ error: 'Dados inválidos para salvar.' }, 400);
+    }
+    const serialized = JSON.stringify(data);
+    if (serialized.length > 350000) return json({ error: 'Dados excedem o limite permitido.' }, 413);
+    await env.DB.prepare(
+      "INSERT INTO app_settings(setting_key,setting_json,updated_at) VALUES(?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(setting_key) DO UPDATE SET setting_json=excluded.setting_json,updated_at=excluded.updated_at"
+    ).bind(type, serialized).run();
+    return json({ success: true });
+  } catch {
+    return json({ error: 'Não foi possível salvar os dados auxiliares.' }, 500);
+  }
 };
