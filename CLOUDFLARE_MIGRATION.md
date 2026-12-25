@@ -5,11 +5,20 @@ Este repositório está sendo adaptado do Vercel para Cloudflare em etapas. A br
 ## Arquitetura de destino
 
 - **Cloudflare Workers:** runtime SSR das páginas e APIs Astro.
+- **Workers AI:** geração de texto no Worker por meio do binding `AI`; o modelo padrão pode ser trocado pela variável `AI_TEXT_MODEL`.
 - **D1:** produtos, landing pages, cliques, leads, histórico de sequências, configurações operacionais, redirecionamentos e rate limits.
 - **R2:** imagens e arquivos enviados pelo painel.
 - **Secrets do Worker:** ADMIN_SECRET, BREVO_API_KEY, CRON_SECRET, credenciais OpenAI/Pexels, Google e chaves de afiliados. Nunca colocar esses valores em arquivos versionados.
 - **Cron Triggers:** execução das sequências de e-mail, com idempotência persistida em D1.
 - **GitHub:** código e conteúdo público versionado quando isso fizer sentido; nunca leads, histórico de envio ou segredos.
+
+## Geração de artigos com Workers AI
+
+O Wrangler declara o binding `AI` e a variável `AI_TEXT_MODEL`. O modelo padrão inicial é `@cf/google/gemma-4-26b-a4b-it`; confirme disponibilidade e cota na conta antes de ativar o Worker.
+
+A rota autenticada `POST /api/admin/plugins/ai/generate-draft` recebe título e tópicos, gera o artigo em português e devolve Markdown como rascunho. Ela não publica nem grava o artigo: a integração com o editor/CMS e a persistência em D1/R2 dependem da migração do modelo de posts, que ainda não foi concluída. A rota valida a sessão usando o Secret `ADMIN_SECRET`.
+
+Workers AI tem uma franquia diária compartilhada de 10.000 Neurons; excedentes exigem plano Workers Paid e são cobrados conforme a tabela vigente. Não há geração de imagens habilitada nesta etapa. Imagens devem ser tratadas separadamente, com orçamento e armazenamento R2 definidos antes da integração.
 
 ## Recursos D1
 
@@ -70,6 +79,8 @@ A renomeação de categorias ainda permanece pendente e continua dependente do m
 - As definições de sequências e alguns dados de remetente ainda são importados dos JSON versionados no build; a migração dessas configurações para D1 é uma etapa futura.
 - O agendamento Cron Trigger ainda precisa ser configurado na infraestrutura Cloudflare.
 - Outros módulos e plugins ainda contêm dependências de filesystem/Vercel e precisam ser migrados para D1/R2.
+- O editor ainda não consome a resposta da rota de geração de rascunho; a persistência de posts em D1 e a integração da interface permanecem pendentes.
+- A geração de imagens não está habilitada nesta etapa.
 - Nenhuma migração de dados pessoais legados foi executada.
 - Este PR não é deployável nem deve ser publicado.
 
