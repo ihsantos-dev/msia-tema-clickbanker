@@ -2,7 +2,7 @@ import { defineMiddleware } from 'astro:middleware';
 import { validateSession, COOKIE_NAME_EXPORT as COOKIE_NAME } from './lib/auth';
 
 type RuntimeEnv = {
-    ADMIN_SECRET?: string;
+    ADMIN_PASSWORD?: string;\n    ADMIN_SESSION_SECRET?: string;
     DB?: D1Database;
 };
 
@@ -58,13 +58,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
         }
     }
 
-    if (!env.ADMIN_SECRET) {
+    if (!env.ADMIN_PASSWORD || !env.ADMIN_SESSION_SECRET || new TextEncoder().encode(env.ADMIN_SESSION_SECRET).byteLength < 32) {
         if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-            return new Response('Admin indisponível: configure o secret ADMIN_SECRET no Cloudflare Worker.', {
+            return new Response('Admin indisponível: configure ADMIN_PASSWORD e ADMIN_SESSION_SECRET no Cloudflare Worker.', {
                 status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' }
             });
         }
-        return new Response(JSON.stringify({ error: 'ADMIN_SECRET não configurado.' }), {
+        return new Response(JSON.stringify({ error: 'Credenciais administrativas não configuradas.' }), {
             status: 503, headers: { 'Content-Type': 'application/json' }
         });
     }
@@ -76,7 +76,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
         const [k, ...v] = c.trim().split('=');
         try { return [k, decodeURIComponent(v.join('='))]; } catch { return [k, '']; }
     }));
-    const valid = await validateSession(cookies[COOKIE_NAME], env.ADMIN_SECRET);
+    const valid = await validateSession(cookies[COOKIE_NAME], env.ADMIN_SESSION_SECRET);
 
     if (!valid) {
         if (pathname.startsWith('/api/admin/')) {
