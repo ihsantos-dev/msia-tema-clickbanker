@@ -28,7 +28,7 @@ function json(data: unknown, status = 200): Response {
 
 function normalizeDestination(value: unknown): string {
     const raw = String(value ?? '').trim();
-    if (!raw || raw.length > 2048 || /[\\u0000-\\u001f\\u007f\\\\]/.test(raw)) {
+    if (!raw || raw.length > 2048 || /[\u0000-\u001f\u007f\\]/.test(raw)) {
         throw new Error('Destino inválido.');
     }
 
@@ -64,7 +64,7 @@ function normalizeAndValidate(input: unknown) {
 
     return input.map((item: any) => {
         const fromRaw = String(item?.from ?? '').trim();
-        if (!fromRaw || fromRaw.length > 2048 || /[\\u0000-\\u001f\\u007f\\\\]/.test(fromRaw)) {
+        if (!fromRaw || fromRaw.length > 2048 || /[\u0000-\u001f\u007f\\]/.test(fromRaw)) {
             throw new Error('Origem inválida.');
         }
         if (/^https?:\\/\\//i.test(fromRaw) || /^[a-z][a-z0-9+.-]*:/i.test(fromRaw) || fromRaw.startsWith('//')) {
