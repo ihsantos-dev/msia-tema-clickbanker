@@ -5,7 +5,7 @@ import tailwind from '@astrojs/tailwind';
 import sitemap from '@astrojs/sitemap';
 
 export default defineConfig({
-    site: 'https://clickbank-affiliate.com',
+    site: process.env.SITE_URL || 'https://example.com',
     output: 'server',
     adapter: cloudflare(),
     integrations: [
