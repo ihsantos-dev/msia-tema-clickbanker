@@ -22,7 +22,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       author: row.author, draft: row.draft === 1, content: row.content_html,
       metadata: JSON.parse(row.metadata_json || '{}'),
     }));
-    const postBytes = posts.reduce((sum: number, post: any) => sum + new TextEncoder().encode(post.content).byteLength, 0);
+    const postBytes = posts.reduce((sum: number, post: any) => sum + post.content.length * 4, 0);
     if (postBytes > 20 * 1024 * 1024) return json({ error: 'O conteúdo dos artigos excede 20 MB; reduza o volume antes de exportar.' }, 413);
     const keys = new Set<string>();
     const imagePattern = /(?:https?:\/\/[^"'\s)]+)?\/media\/([a-zA-Z0-9._/-]+)/g;
