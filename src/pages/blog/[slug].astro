@@ -36,8 +36,8 @@ if (!dbPost && !legacyPost) return new Response('Not found', { status: 404 });
 const metadata = dbPost ? JSON.parse(dbPost.metadata_json || '{}') : {};
 const post: any = dbPost ? {
   slug: dbPost.slug, body: dbPost.content_html,
-  data: { title: dbPost.title, description: dbPost.description, pubDate: dbPost.pub_date,
-    updatedDate: dbPost.updated_date, heroImage: dbPost.hero_image, category: dbPost.category,
+  data: { title: dbPost.title, description: dbPost.description, pubDate: new Date(dbPost.pub_date),
+    updatedDate: dbPost.updated_date ? new Date(dbPost.updated_date) : undefined, heroImage: dbPost.hero_image, category: dbPost.category,
     author: dbPost.author, draft: false, productSlug: metadata.productSlug,
     comparedProductSlugs: metadata.comparedProductSlugs || [], featuredProductSlugs: metadata.featuredProductSlugs || [],
     affiliate: metadata.affiliate !== false, videoUrl: metadata.videoUrl, videoPosition: metadata.videoPosition }
