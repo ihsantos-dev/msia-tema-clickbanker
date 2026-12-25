@@ -75,25 +75,26 @@ A renomeação de categorias ainda permanece pendente e continua dependente do m
 
 - O `database_id` do Wrangler é intencionalmente um placeholder e precisa ser substituído pelo ID real do D1 antes de qualquer deploy.
 - O arquivo `bun.lock` ainda precisa ser regenerado com Bun após a troca de dependências.
-- Não há workflow de CI no repositório e o build não foi executado neste ambiente.
+- O workflow de validação de build está ativo; os resultados mais recentes devem ser conferidos no GitHub Actions antes de merge.
 - As definições de sequências e alguns dados de remetente ainda são importados dos JSON versionados no build; a migração dessas configurações para D1 é uma etapa futura.
 - O agendamento Cron Trigger ainda precisa ser configurado na infraestrutura Cloudflare.
 - Outros módulos e plugins ainda contêm dependências de filesystem/Vercel e precisam ser migrados para D1/R2.
-- A integração inicial com o gerador administrativo está concluída: gera e apresenta um rascunho editável, sem salvar/publicar. A persistência de posts em D1 e a integração com o editor final de posts continuam pendentes.
+- A geração com Workers AI cria rascunhos; o editor salva artigos em D1. As rotas públicas consultam artigos publicados em D1 e preservam fallback para conteúdo legado.
 - O workflow `Validate Cloudflare build` foi adicionado para executar `npm install` e `npm run build` em pushes da branch e pull requests para `main`; confirmar o primeiro resultado do GitHub Actions antes de considerar a validação concluída.
 - A geração de imagens não está habilitada nesta etapa.
 - Nenhuma migração de dados pessoais legados foi executada.
-- Este PR não é deployável nem deve ser publicado até concluir a importação/reconciliação dos artigos legados, aplicar as migrações e validar D1/R2/Workers AI no Worker real.
+- Este PR não é deployável nem deve ser publicado até provisionar D1/R2, aplicar as migrações, importar e conferir artigos legados, configurar Secrets e validar D1/R2/Workers AI no Worker real.
 
 ## Provisionamento (somente após concluir a migração)
 
 1. Criar o banco D1 `clickbanker-db` na conta Cloudflare.
 2. Criar o bucket R2 `clickbanker-uploads` (binding `MEDIA`, já declarado em `wrangler.jsonc`).
 3. Preencher os identificadores reais no arquivo de configuração do Worker.
-4. Aplicar as migrações com `wrangler d1 migrations apply clickbanker-db --remote` (inclui `0002_blog_posts.sql`).\n5. No painel administrativo, usar **Importar antigos** para copiar os artigos existentes para D1; a operação ignora slugs que já existem.\n6. Configurar os Secrets e variáveis descritos acima.\n7. Configurar Cron Trigger e permissões de R2.\n8. Executar os testes de build, rotas públicas, autenticação, newsletter, tracking e painel antes de autorizar deploy.
-5. Configurar os Secrets e variáveis descritos acima.
-6. Configurar Cron Trigger e permissões de R2.
-7. Executar os testes de build, rotas públicas, autenticação, newsletter, tracking e painel antes de autorizar deploy.
+4. Aplicar as migrações com `wrangler d1 migrations apply clickbanker-db --remote` (inclui `0002_blog_posts.sql`).
+5. No painel administrativo, usar **Importar antigos** para copiar os artigos existentes para D1; a operação ignora slugs que já existem.
+6. Configurar os Secrets e variáveis descritos acima.
+7. Configurar Cron Trigger e permissões de R2.
+8. Executar os testes de build, rotas públicas, autenticação, newsletter, tracking e painel antes de autorizar deploy.
 
 ## Segurança e dados existentes
 
