@@ -26,7 +26,9 @@ As migrações SQL estão em `migrations/`. `0001_initial.sql` cria as tabelas d
 
 ## Fluxos já conectados ao D1 nesta branch
 
-- Catálogo administrativo de produtos: leitura e gravação em D1.
+- Catálogo administrativo de produtos ClickBank: leitura e gravação em D1.
+- Catálogo de afiliados Amazon: nova tabela `affiliate_products`; painel administrativo e renderizador público leem e gravam no D1. Preferências de afiliados ficam em `app_settings` (`affiliates`).
+- Consulta PA-API Amazon: `AMAZON_ACCESS_KEY` e `AMAZON_SECRET_KEY` são lidos somente dos Secrets do Worker; o painel não envia nem persiste essas chaves. O Associate Tag é obtido das configurações D1.
 - CMS de artigos: listagem, criação, edição, renomeação e exclusão por APIs autenticadas usando D1.
 - Autores, categorias, textos da página inicial, páginas Sobre e Contato, política de privacidade e termos de uso: leitura e gravação em `app_settings` no D1, com fallback/importação inicial dos JSONs legados. As páginas públicas de artigos, categorias, home e documentos legais consultam esses dados no D1. Fotos de autores são enviadas para R2. O editor salva o conteúdo e metadados em `blog_posts`; artigos publicados no D1 são lidos pelas páginas públicas de artigo, home, arquivo e categorias.
 - Upload de capa e imagens inline: envio autenticado para o bucket R2 `clickbanker-uploads`; arquivos são servidos em `/media/*` com cache imutável e validação de tipo/tamanho.
@@ -52,6 +54,12 @@ Configurar no ambiente Cloudflare antes de ativar as rotas:
 - `NEWSLETTER_SENDER_EMAIL` e `NEWSLETTER_SENDER_NAME`: opcionais; podem substituir os dados do remetente presentes em `siteConfig.json`.
 
 A chave Brevo foi removida da interface de configurações para evitar que seja salva em `pluginsConfig.json`. O ID da lista não é uma credencial e pode permanecer na configuração pública.
+
+## Catálogo e configurações de afiliados migrados para D1
+
+A migração `0003_affiliate_products.sql` cria `affiliate_products`. A API administrativa `/api/admin/affiliate-products` importa o JSON legado na primeira leitura quando a tabela está vazia e grava o catálogo no D1. A rota `/api/admin/affiliate-settings` salva somente preferências não secretas em `app_settings`. O renderizador `AffiliateProducts.astro` consulta o catálogo e as preferências no D1 durante a renderização pública, mantendo JSON legado como fallback de migração.
+
+As credenciais PA-API não podem ser armazenadas em `pluginsConfig.json`, no catálogo ou no navegador. A rota de importação usa exclusivamente os Secrets `AMAZON_ACCESS_KEY` e `AMAZON_SECRET_KEY`; o Associate Tag é lido de `app_settings`. Se os Secrets não estiverem configurados, a importação retorna indisponibilidade sem expor credenciais.
 
 ## Redirecionamentos administrativos migrados para D1
 
@@ -95,8 +103,8 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 2. Criar o bucket R2 `clickbanker-uploads` (binding `MEDIA`, já declarado em `wrangler.jsonc`).
 3. Preencher os identificadores reais no arquivo de configuração do Worker.
 4. Aplicar as migrações com `wrangler d1 migrations apply clickbanker-db --remote` (inclui `0002_blog_posts.sql`).
-5. No painel administrativo, usar **Importar antigos** para copiar os artigos existentes para D1; a operação ignora slugs que já existem.
-6. Configurar os Secrets e variáveis descritos acima, incluindo `GSC_SERVICE_ACCOUNT_JSON` se o Search Console for usado.
+5. No painel administrativo, abrir Afiliados para importar o catálogo JSON legado para `affiliate_products`; abrir CMS e usar **Importar antigos** para copiar artigos para D1; a operação ignora slugs que já existem.
+6. Configurar os Secrets e variáveis descritos acima, incluindo `AMAZON_ACCESS_KEY` e `AMAZON_SECRET_KEY` somente se a importação PA-API for utilizada, e `GSC_SERVICE_ACCOUNT_JSON` se o Search Console for usado.
 7. Configurar Cron Trigger e permissões de R2.
 8. Executar os testes de build, rotas públicas, autenticação, newsletter, tracking e painel antes de autorizar deploy.
 
