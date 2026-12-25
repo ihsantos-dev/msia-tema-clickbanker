@@ -15,6 +15,7 @@
  */
 import type { APIRoute } from 'astro';
 import { createHash, createHmac } from 'node:crypto';
+import { validateSession } from '../../../lib/auth';
 
 export const prerender = false;
 
@@ -84,7 +85,7 @@ function signRequest(accessKey: string, secretKey: string, payload: string, ts: 
     return `AWS4-HMAC-SHA256 Credential=${accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, locals }) => {
     try {
         const body = await request.json().catch(() => ({}));
         const asin = extractAsin(body.asin || '');
@@ -92,14 +93,24 @@ export const POST: APIRoute = async ({ request }) => {
             return json({ error: 'ASIN inválido. Informe o código de 10 caracteres (ex: B0CHX1W1XY) ou a URL completa do produto.' }, 400);
         }
 
-        const accessKey = (body.accessKey || '').trim();
-        const secretKey = (body.secretKey || '').trim();
-        const partnerTag = (body.partnerTag || '').trim();
+        const env = (locals as any).runtime?.env ?? {};
+        const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
+            .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
+        if (!await validateSession(cookie, env.ADMIN_SECRET)) return json({ error: 'Não autorizado.' }, 401);
 
+        const accessKey = String(env.AMAZON_ACCESS_KEY || '').trim();
+        const secretKey = String(env.AMAZON_SECRET_KEY || '').trim();
+        let partnerTag = '';
+        if (env.DB) {
+            const row = await env.DB.prepare("SELECT setting_json FROM app_settings WHERE setting_key='affiliates'").first();
+            if (row?.setting_json) {
+                try { partnerTag = String(JSON.parse(row.setting_json)?.amazonTag || '').trim(); } catch {}
+            }
+        }
         if (!accessKey || !secretKey || !partnerTag) {
             return json({
-                error: 'Credenciais da Amazon não configuradas. Vá em Afiliados > Configurações e preencha: Access Key, Secret Key e Partner Tag (Amazon Tag). As credenciais são geradas em https://affiliate-program.amazon.com.br > Ferramentas > API.',
-            }, 400);
+                error: 'Importação automática indisponível. Configure AMAZON_ACCESS_KEY e AMAZON_SECRET_KEY nos Secrets do Cloudflare e informe o Amazon Associate Tag nas configurações de afiliados.',
+            }, 503);
         }
 
         const payload = JSON.stringify({
