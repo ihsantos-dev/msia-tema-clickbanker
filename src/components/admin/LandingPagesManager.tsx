@@ -6,7 +6,6 @@ import {
 } from 'lucide-react';
 import { triggerToast } from './CmsToaster';
 import { confirmDialog } from './CmsDialog';
-import { githubApi } from '../../lib/adminApi';
 import {
   type LandingPage, type Block, type BlockType,
   BLOCK_META, makeBlock, migrateLegacyLanding, emptyLandingPage, COLOR_PRESETS, BG_PRESETS, FONT_OPTIONS,
@@ -24,7 +23,6 @@ const ICON_MAP: Record<string, React.ElementType> = {
 export default function LandingPagesManager() {
   const [landings, setLandings] = useState<LandingPage[]>([]);
   const [products, setProducts] = useState<any[]>([]);
-  const [fileSha, setFileSha] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<LandingPage | null>(null);
@@ -42,33 +40,36 @@ export default function LandingPagesManager() {
 
   useEffect(() => {
     Promise.all([
-      githubApi('read', 'src/data/landingPages.json').catch(() => ({ content: '[]', sha: '' })),
-      githubApi('read', 'src/data/products.json').catch(() => ({ content: '[]', sha: '' })),
-    ]).then(([lpRes, prodRes]) => {
-      try {
-        const arr = JSON.parse(lpRes?.content || '[]');
-        const migrated = Array.isArray(arr) ? arr.map((l: any) => migrateLegacyLanding(l)) : [];
-        setLandings(migrated);
-        setFileSha(lpRes.sha || '');
-      } catch { setLandings([]); }
-      try {
-        const p = JSON.parse(prodRes?.content || '[]');
-        setProducts(Array.isArray(p) ? p.filter((x: any) => x.active !== false) : []);
-      } catch { setProducts([]); }
-    }).finally(() => setLoading(false));
+      fetch('/api/admin/landing-pages', { credentials: 'include', cache: 'no-store' }).then(async r => {
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Falha ao carregar landing pages.');
+        return data.landings;
+      }),
+      fetch('/api/admin/products', { credentials: 'include', cache: 'no-store' }).then(async r => {
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Falha ao carregar produtos.');
+        return data.products;
+      }),
+    ]).then(([items, productItems]) => {
+      const migrated = Array.isArray(items) ? items.map((l: any) => migrateLegacyLanding(l)) : [];
+      setLandings(migrated);
+      setProducts(Array.isArray(productItems) ? productItems.filter((x: any) => x.active !== false) : []);
+    }).catch((err: any) => triggerToast(err.message || 'Falha ao carregar dados.', 'error'))
+      .finally(() => setLoading(false));
   }, []);
 
   const saveAll = async (list: LandingPage[]) => {
     setSaving(true);
     triggerToast('Salvando...', 'progress', 30);
     try {
-      const res = await githubApi('write', 'src/data/landingPages.json', {
-        content: JSON.stringify(list, null, 2),
-        sha: fileSha || undefined,
-        message: 'CMS: update landingPages.json',
+      const response = await fetch('/api/admin/landing-pages', {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ landings: list }),
       });
-      setFileSha(res.sha);
-      triggerToast('Salvo!', 'success', 100);
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Falha ao salvar landing pages no D1.');
+      triggerToast('Salvo no D1!', 'success', 100);
     } catch (err: any) {
       triggerToast(`Erro: ${err.message}`, 'error');
     } finally { setSaving(false); }
@@ -1003,16 +1004,12 @@ function AvatarInput({ value, onChange, slug }: { value: string; onChange: (url:
     }
     setUploading(true);
     try {
-      const reader = new FileReader();
-      const base64: string = await new Promise((resolve, reject) => {
-        reader.onload = () => resolve((reader.result as string).split(',')[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
-      const ghPath = `public/uploads/avatars/${Date.now()}-${slug}.${ext}`;
-      await githubApi('write', ghPath, { content: base64, isBase64: true, message: `Upload avatar ${slug}` });
-      onChange(ghPath.replace(/^public/, ''));
+      const form = new FormData();
+      form.append('file', file);
+      const response = await fetch('/api/admin/media/upload', { method: 'POST', credentials: 'include', body: form });
+      const data = await response.json();
+      if (!response.ok || !data.url) throw new Error(data.error || 'Falha ao enviar avatar para R2.');
+      onChange(data.url);
     } catch (err: any) {
       setError(err.message);
     } finally {
