@@ -1,13 +1,14 @@
 ---
 import '../styles/global.css';
 import { readData } from '../lib/readData';
+import { readRuntimeSetting } from '../lib/runtimeSettings';
 import HeadPlugins from '../plugins/_slots/HeadPlugins.astro';
 import BodyEndPlugins from '../plugins/_slots/BodyEndPlugins.astro';
 import Header from '../components/layout/Header.astro';
 import Footer from '../components/layout/Footer.astro';
 import PromoBar from '../components/layout/PromoBar.astro';
 
-const siteConfig = readData('siteConfig.json');
+const siteConfig = await readRuntimeSetting(Astro.locals, 'siteConfig', readData('siteConfig.json'));
 const pluginsConfig = readData('pluginsConfig.json', {});
 const gscVerificationTag = (pluginsConfig as any)?.searchConsole?.verificationTag?.trim() || '';
 
