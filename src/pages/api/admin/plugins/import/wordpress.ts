@@ -98,8 +98,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       errors: [] as string[],
     };
 
-    const categories = await readSetting(env.DB, 'categories', readData('categories.json', []));
-    const authors = await readSetting(env.DB, 'authors', readData('authors.json', []));
+    const categoriesValue = await readSetting(env.DB, 'categories', readData('categories.json', []));
+    const authorsValue = await readSetting(env.DB, 'authors', readData('authors.json', []));
+    const categories = Array.isArray(categoriesValue) ? [...categoriesValue] : [];
+    const authors = Array.isArray(authorsValue) ? [...authorsValue] : [];
     const categoryNames = new Set((Array.isArray(categories) ? categories : []).map((item: any) => String(item.name || '').toLowerCase()));
     const categorySlugs = new Set((Array.isArray(categories) ? categories : []).map((item: any) => String(item.slug || '')));
     for (const rawName of data.categories) {
@@ -162,6 +164,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
         const authorId = authorLookup.get(creator) || slugify(creator);
         let content = contentRaw;
         for (const [originalUrl, localUrl] of imageMap) content = content.split(originalUrl).join(localUrl);
+        for (const originalUrl of imageUrls) {
+          if (!imageMap.has(originalUrl) && !safeExternalUrl(originalUrl)) content = content.split(originalUrl).join('');
+        }
         const originalThumb = String(post.thumbnailUrl || '');
         const heroImage = imageMap.get(originalThumb) || (safeExternalUrl(originalThumb) ? originalThumb : '');
         await env.DB.prepare(
