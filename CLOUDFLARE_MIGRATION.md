@@ -42,7 +42,7 @@ Os dados de inscritos e histórico deixam de ser gravados por esses fluxos em `s
 Configurar no ambiente Cloudflare antes de ativar as rotas:
 
 - `ADMIN_SECRET`: segredo usado para validar a sessão administrativa.
-- `BREVO_API_KEY`: Secret da API Brevo.
+- `GSC_SERVICE_ACCOUNT_JSON` (JSON completo da conta de serviço do Google; nunca salvar no GitHub ou em `pluginsConfig.json`).\n- `BREVO_API_KEY`: Secret da API Brevo.
 - `CRON_SECRET`: Secret exigido no cabeçalho Bearer do endpoint de processamento.
 - `BREVO_LIST_ID`: opcional; se ausente, a rota usa o ID não secreto configurado em `pluginsConfig.json`.
 - `NEWSLETTER_SENDER_EMAIL` e `NEWSLETTER_SENDER_NAME`: opcionais; podem substituir os dados do remetente presentes em `siteConfig.json`.
@@ -78,7 +78,7 @@ A renomeação de categorias ainda permanece pendente e continua dependente do m
 - O workflow de validação de build está ativo; os resultados mais recentes devem ser conferidos no GitHub Actions antes de merge.
 - As definições de sequências e alguns dados de remetente ainda são importados dos JSON versionados no build; a migração dessas configurações para D1 é uma etapa futura.
 - O agendamento Cron Trigger ainda precisa ser configurado na infraestrutura Cloudflare.
-- Outros módulos e plugins ainda contêm dependências de filesystem/Vercel e precisam ser migrados para D1/R2.
+- Outros módulos e plugins ainda contêm dependências de filesystem/Vercel e precisam ser migrados para D1/R2. O painel Search Console foi atualizado para usar D1 + Secret Cloudflare; a assinatura JWT foi migrada para Web Crypto.
 - A geração com Workers AI cria rascunhos; o editor salva artigos em D1. As rotas públicas consultam artigos publicados em D1 e preservam fallback para conteúdo legado.
 - O workflow `Validate Cloudflare build` foi adicionado para executar `npm install` e `npm run build` em pushes da branch e pull requests para `main`; confirmar o primeiro resultado do GitHub Actions antes de considerar a validação concluída.
 - A geração de imagens não está habilitada nesta etapa.
@@ -92,7 +92,7 @@ A renomeação de categorias ainda permanece pendente e continua dependente do m
 3. Preencher os identificadores reais no arquivo de configuração do Worker.
 4. Aplicar as migrações com `wrangler d1 migrations apply clickbanker-db --remote` (inclui `0002_blog_posts.sql`).
 5. No painel administrativo, usar **Importar antigos** para copiar os artigos existentes para D1; a operação ignora slugs que já existem.
-6. Configurar os Secrets e variáveis descritos acima.
+6. Configurar os Secrets e variáveis descritos acima, incluindo `GSC_SERVICE_ACCOUNT_JSON` se o Search Console for usado.
 7. Configurar Cron Trigger e permissões de R2.
 8. Executar os testes de build, rotas públicas, autenticação, newsletter, tracking e painel antes de autorizar deploy.
 
