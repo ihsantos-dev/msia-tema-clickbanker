@@ -21,6 +21,15 @@ async function getRedirects(db?: D1Database): Promise<Array<{from_path:string;to
 
 export const onRequest = defineMiddleware(async (context, next) => {
     const { pathname } = context.url;
+    const legacySearch = pathname.match(/^\\/search\\/([^/]+)\\/?$/);
+    if (legacySearch) {
+        try {
+            const term = decodeURIComponent(legacySearch[1]);
+            return context.rewrite(`/search?q=${encodeURIComponent(term)}`);
+        } catch {
+            return new Response('Busca inválida.', { status: 400 });
+        }
+    }
     const runtime = (context.locals as any).runtime;
     const env = (runtime?.env ?? {}) as RuntimeEnv;
 
