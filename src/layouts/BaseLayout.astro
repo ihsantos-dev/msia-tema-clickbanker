@@ -11,7 +11,9 @@ import PromoBar from '../components/layout/PromoBar.astro';
 
 const siteConfig = await readRuntimeSetting(Astro.locals, 'siteConfig', readData('siteConfig.json'));
 const pluginsConfig = readData('pluginsConfig.json', {});
-const gscVerificationTag = (pluginsConfig as any)?.searchConsole?.verificationTag?.trim() || '';
+const legacyGscTag = (pluginsConfig as any)?.searchConsole?.verificationTag?.trim() || '';
+const gscSettings = await readRuntimeSetting<any>(Astro.locals, 'search_console_settings', { verificationTag: legacyGscTag });
+const gscVerificationTag = typeof gscSettings?.verificationTag === 'string' ? gscSettings.verificationTag.trim() : legacyGscTag;
 
 const primaryHex = siteConfig.theme?.primary || '#1c64c8';
 const fontDisplay = siteConfig.theme?.fontDisplay || 'Switzer';
