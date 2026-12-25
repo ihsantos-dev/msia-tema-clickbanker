@@ -22,6 +22,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
       author: row.author, draft: row.draft === 1, content: row.content_html,
       metadata: JSON.parse(row.metadata_json || '{}'),
     }));
+    const postBytes = posts.reduce((sum: number, post: any) => sum + new TextEncoder().encode(post.content).byteLength, 0);
+    if (postBytes > 20 * 1024 * 1024) return json({ error: 'O conteúdo dos artigos excede 20 MB; reduza o volume antes de exportar.' }, 413);
     const keys = new Set<string>();
     const imagePattern = /(?:https?:\/\/[^"'\s)]+)?\/media\/([a-zA-Z0-9._/-]+)/g;
     for (const post of posts) {
@@ -34,11 +36,15 @@ export const GET: APIRoute = async ({ locals, url }) => {
     const zip = new JSZip();
     zip.file('manifest.json', JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), posts }, null, 2));
     let imageCount = 0;
+    let imageBytes = 0;
     if (media) {
       for (const key of [...keys].slice(0, 1000)) {
         const object = await media.get(key);
         if (!object) continue;
-        zip.file(`media/${key}`, await object.arrayBuffer());
+        const bytes = await object.arrayBuffer();
+        imageBytes += bytes.byteLength;
+        if (imageBytes > 40 * 1024 * 1024) return json({ error: 'As imagens referenciadas excedem 40 MB; exporte um conjunto menor de artigos.' }, 413);
+        zip.file(`media/${key}`, bytes);
         imageCount++;
       }
     }
