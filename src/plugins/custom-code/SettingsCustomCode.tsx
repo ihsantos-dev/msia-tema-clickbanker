@@ -3,15 +3,12 @@
  *
  * UI para 3 slots de injeção de HTML/JS bruto: Head, Body Start, Body End.
  * Padrão de mercado (Ghost / Framer / Webflow).
- * Salva em src/data/pluginsConfig.json via githubApi().
  */
 
 import { useState, useEffect } from 'react';
 import { Save, Loader2, AlertCircle, CheckCircle, Code2, AlertTriangle } from 'lucide-react';
-import { githubApi } from '../../lib/adminApi';
 import { triggerToast } from '../../components/admin/CmsToaster';
 
-const CONFIG_PATH = 'src/data/pluginsConfig.json';
 
 const SLOTS = [
     {
@@ -38,7 +35,6 @@ type SlotKey = 'head' | 'bodyStart' | 'bodyEnd';
 
 export default function SettingsCustomCode() {
     const [values, setValues] = useState<Record<SlotKey, string>>({ head: '', bodyStart: '', bodyEnd: '' });
-    const [fileSha, setFileSha] = useState('');
     const [fullConfig, setFullConfig] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -46,11 +42,14 @@ export default function SettingsCustomCode() {
     const [error, setError] = useState('');
 
     useEffect(() => {
-        githubApi('read', CONFIG_PATH)
+        fetch('/api/admin/editor-data?type=pluginSettings', { credentials: 'include', cache: 'no-store' }).then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Falha ao carregar configurações.');
+        return { content: JSON.stringify(data), sha: '' };
+    })
             .then(data => {
                 const config = JSON.parse(data.content);
                 setFullConfig(config);
-                setFileSha(data.sha);
                 const cc = config?.customCode ?? {};
                 setValues({
                     head: cc.head ?? '',
@@ -74,12 +73,13 @@ export default function SettingsCustomCode() {
                     bodyEnd: values.bodyEnd.trim(),
                 },
             };
-            const res = await githubApi('write', CONFIG_PATH, {
-                content: JSON.stringify(updated, null, 4),
-                sha: fileSha,
-                message: 'CMS: Update custom code injection',
-            });
-            setFileSha(res.sha ?? fileSha);
+            const response = await fetch('/api/admin/editor-data', {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'pluginSettings', data: updated }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Falha ao salvar configurações no D1.');
             setFullConfig(updated);
             setSaved(true);
             triggerToast('Código salvo! Vai aparecer no site após o próximo deploy (~2min).', 'success', 100);
