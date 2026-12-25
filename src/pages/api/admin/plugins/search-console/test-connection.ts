@@ -20,7 +20,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
                 return [k, decodeURIComponent(v.join('='))];
             })
         );
-        if (!await validateSession(cookies['admin_session'], env.ADMIN_SECRET)) {
+        if (!await validateSession(cookies['admin_session'], env.ADMIN_SESSION_SECRET)) {
             return new Response(JSON.stringify({ success: false, message: 'Não autorizado.' }), {
                 status: 401, headers: { 'Content-Type': 'application/json' },
             });
