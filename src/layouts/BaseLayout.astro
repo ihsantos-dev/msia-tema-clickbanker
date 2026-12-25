@@ -9,7 +9,19 @@ import Footer from '../components/layout/Footer.astro';
 import PromoBar from '../components/layout/PromoBar.astro';
 
 const siteConfig = await readRuntimeSetting(Astro.locals, 'siteConfig', readData('siteConfig.json'));
-const pluginsConfig = readData('pluginsConfig.json', {});
+const pluginsConfig = readData('pluginsConfig.json', {}) as any;
+const legacyPluginSettings = {
+  cookieConsent: pluginsConfig.cookieConsent || {},
+  customCode: pluginsConfig.customCode || {},
+  googleTag: pluginsConfig.googleTag || { tags: [
+    ...(pluginsConfig.googleAnalytics?.measurementId ? [pluginsConfig.googleAnalytics.measurementId] : []),
+    ...(pluginsConfig.googleTagManager?.containerId ? [pluginsConfig.googleTagManager.containerId] : []),
+  ] },
+  metaPixel: pluginsConfig.metaPixel || {},
+  seo: pluginsConfig.seo || {},
+  socialShare: pluginsConfig.socialShare || {},
+};
+const pluginSettings = await readRuntimeSetting(Astro.locals, 'pluginSettings', legacyPluginSettings);
 const legacyGscTag = (pluginsConfig as any)?.searchConsole?.verificationTag?.trim() || '';
 const gscSettings = await readRuntimeSetting<any>(Astro.locals, 'search_console_settings', { verificationTag: legacyGscTag });
 const gscVerificationTag = typeof gscSettings?.verificationTag === 'string' ? gscSettings.verificationTag.trim() : legacyGscTag;
@@ -89,11 +101,11 @@ import CustomCodeBodyStart from '../plugins/custom-code/CustomCodeBodyStart.astr
   <meta name="twitter:description" content={description} />
   {socialImage && <meta name="twitter:image" content={socialImage} />}
 
-  <HeadPlugins />
+  <HeadPlugins settings={pluginSettings} />
 </head>
 
 <body class={bodyClass}>
-<CustomCodeBodyStart />
+<CustomCodeBodyStart settings={pluginSettings} />
   <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:bg-ink focus:text-bg focus:px-4 focus:py-2 focus:rounded focus:mono">
     pular pro conteúdo
   </a>
@@ -108,6 +120,6 @@ import CustomCodeBodyStart from '../plugins/custom-code/CustomCodeBodyStart.astr
 
   <Footer />
 
-  <BodyEndPlugins />
+  <BodyEndPlugins settings={pluginSettings} />
 </body>
 </html>
