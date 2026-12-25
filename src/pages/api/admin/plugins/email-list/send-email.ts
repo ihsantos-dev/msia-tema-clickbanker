@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../../lib/auth';
-import siteConfig from '../../../../../data/siteConfig.json';
+import siteConfigFallback from '../../../../../data/siteConfig.json';
+import { readRuntimeSetting } from '../../../../../lib/runtimeSettings';
 import { sendTransactionalEmail } from '../../../../../plugins/email-list/brevo-api';
 
 export const prerender = false;
@@ -28,8 +29,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (!env.BREVO_API_KEY) {
       return json({ success: false, message: 'Configure o Secret BREVO_API_KEY no Worker.' }, 503);
     }
-    const senderEmail = env.NEWSLETTER_SENDER_EMAIL || (siteConfig as any)?.contact?.email;
-    const senderName = env.NEWSLETTER_SENDER_NAME || (siteConfig as any)?.name || 'Newsletter';
+    const siteConfig = await readRuntimeSetting<any>(locals, 'siteConfig', siteConfigFallback);
+    const senderEmail = env.NEWSLETTER_SENDER_EMAIL || siteConfig?.contact?.email;
+    const senderName = env.NEWSLETTER_SENDER_NAME || siteConfig?.name || 'Newsletter';
     if (!senderEmail) {
       return json({ success: false, message: 'Configure NEWSLETTER_SENDER_EMAIL no Worker.' }, 503);
     }
