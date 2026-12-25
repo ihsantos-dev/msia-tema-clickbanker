@@ -62,7 +62,7 @@ Configurar no ambiente Cloudflare antes de ativar as rotas:
 - `GSC_SERVICE_ACCOUNT_JSON` (JSON completo da conta de serviço do Google; nunca salvar no GitHub ou em `pluginsConfig.json`).
 - `BREVO_API_KEY`: Secret da API Brevo.
 - `CRON_SECRET`: Secret exigido no cabeçalho Bearer do endpoint de processamento.
-- `BREVO_LIST_ID`: opcional; se ausente, a rota usa o ID não secreto configurado em `pluginsConfig.json`.
+- `BREVO_LIST_ID`: opcional; se ausente, a inscrição lê `brevoListId` da configuração `emailList` no D1.
 - `NEWSLETTER_SENDER_EMAIL` e `NEWSLETTER_SENDER_NAME`: opcionais; sobrescrevem o e-mail/nome do remetente. Sem override, o Cron usa `siteConfig.contact.email` e `siteConfig.name` do D1.
 
 A chave Brevo foi removida da interface de configurações para evitar que seja salva em `pluginsConfig.json`. O ID da lista não é uma credencial e pode permanecer na configuração pública.
