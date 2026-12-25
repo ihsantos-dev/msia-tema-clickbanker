@@ -98,7 +98,10 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 - O workflow de validação de build está ativo; os resultados devem ser conferidos no GitHub Actions para cada novo HEAD antes de merge.
 - As definições de sequências e alguns dados de remetente ainda são importados dos JSON versionados no build; a migração dessas configurações para D1 é uma etapa futura.
 - O agendamento Cron Trigger ainda precisa ser configurado na infraestrutura Cloudflare.
-- Outros módulos e plugins ainda contêm dependências de filesystem/Vercel e precisam ser migrados para D1/R2. O editor de artigos, autores, categorias, configurações gerais, produtos e landing pages já não dependem de GitHub Contents API para seus fluxos principais. O painel Search Console foi atualizado para usar D1 + Secret Cloudflare; a assinatura JWT foi migrada para Web Crypto.
+- API genérica `/api/admin/github` desativada (HTTP 410); as telas migradas usam endpoints tipados D1/R2.
+- Importação ZIP, exportação ZIP e importador WordPress foram bloqueados temporariamente com respostas explícitas (HTTP 503) para impedir gravação em filesystem/GitHub durante a migração. Precisam ser reimplementados sobre D1/R2 antes de voltar ao painel.
+- Deploy manual via Vercel removido; o pipeline de GitHub Actions é o provedor de build/deploy planejado. O botão legado informa onde acompanhar as Actions.
+- Ainda é necessário auditar/remover os módulos utilitários antigos `src/lib/repoIo.ts`, `src/lib/adminApi.ts` e `src/plugins/_server.ts`, além de conferir qualquer consumidor residual. O painel Search Console foi atualizado para usar D1 + Secret Cloudflare; a assinatura JWT foi migrada para Web Crypto.
 - A geração com Workers AI cria rascunhos; o editor salva artigos em D1. As rotas públicas consultam artigos publicados em D1 e preservam fallback para conteúdo legado.
 - O workflow `Validate Cloudflare build` executa `npm install` e `npm run build` em pushes da branch e pull requests para `main`.
 - A geração de imagens não está habilitada nesta etapa.
