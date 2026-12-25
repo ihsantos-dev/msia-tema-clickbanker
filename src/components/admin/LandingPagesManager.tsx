@@ -964,7 +964,6 @@ function TestimonialsListEditor({ items, onChange }: { items: any[]; onChange: (
               <AvatarInput
                 value={t.avatar || ''}
                 onChange={(url) => onChange(items.map((it, idx) => idx === i ? { ...it, avatar: url } : it))}
-                slug={`testimonial-${i + 1}`}
               />
             </div>
             <div className="flex-1 space-y-2">
@@ -987,7 +986,7 @@ function TestimonialsListEditor({ items, onChange }: { items: any[]; onChange: (
 }
 
 // ===== Avatar input compacto (circular preview, upload+url tabs) =====
-function AvatarInput({ value, onChange, slug }: { value: string; onChange: (url: string) => void; slug: string }) {
+function AvatarInput({ value, onChange }: { value: string; onChange: (url: string) => void }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const fileInputRef = React.useRef<HTMLInputElement>(null);
