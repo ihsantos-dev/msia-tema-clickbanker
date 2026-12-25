@@ -22,7 +22,7 @@ Workers AI tem uma franquia diária compartilhada de 10.000 Neurons; excedentes 
 
 ## Recursos D1
 
-As migrações SQL estão em `migrations/`. `0001_initial.sql` cria as tabelas de produtos, páginas de venda, cliques, inscritos, histórico de e-mails, configurações, redirecionamentos e rate limits. `0002_blog_posts.sql` cria o CMS de artigos em D1, incluindo conteúdo HTML, metadados, estado de rascunho e índices para listagens públicas.
+As migrações SQL estão em `migrations/`. `0001_initial.sql` cria as tabelas de produtos, páginas de venda, cliques, inscritos, histórico de e-mails, configurações, redirecionamentos e rate limits. `0002_blog_posts.sql` cria o CMS de artigos em D1, incluindo conteúdo HTML, metadados, estado de rascunho e índices para listagens públicas. `0003_affiliate_products.sql` cria o catálogo afiliado e `0004_admin_login_rate_limit.sql` cria o rate limit persistente do login administrativo.
 
 ## Fluxos já conectados ao D1 nesta branch
 
@@ -37,6 +37,7 @@ As migrações SQL estão em `migrations/`. `0001_initial.sql` cria as tabelas d
 - Barra promocional: painel e componente público usam `app_settings` no D1.
 - Configurações de Cookie Consent, Custom Code, Google Tag, Meta Pixel, SEO e Social Share usam `app_settings` no D1; componentes públicos leem as opções do D1 em tempo de requisição, com fallback legado sem gravar de volta no JSON.
 - Dashboard administrativo do CMS lê artigos e configurações gerais das APIs D1, sem GitHub Contents API.
+- Login administrativo usa rate limit persistente em D1 (10 tentativas por IP em janela de 15 minutos), armazenando somente hash do IP.
 - `readData.ts` usa imports estáticos dos JSONs públicos de fallback; não importa `node:fs` ou `node:path` e não inclui os JSONs operacionais de leads, cliques ou envios.
 - Assinatura AWS SigV4 da Amazon PA-API usa Web Crypto, sem `node:crypto`.
 - Produtos: categorias vêm do D1; imagens do catálogo são enviadas ao R2.
@@ -119,7 +120,7 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 1. Criar o banco D1 `clickbanker-db` na conta Cloudflare.
 2. Criar o bucket R2 `clickbanker-uploads` (binding `MEDIA`, já declarado em `wrangler.jsonc`).
 3. Preencher os identificadores reais no arquivo de configuração do Worker.
-4. Aplicar as migrações com `wrangler d1 migrations apply clickbanker-db --remote` (inclui `0002_blog_posts.sql`).
+4. Aplicar todas as migrações com `wrangler d1 migrations apply clickbanker-db --remote` (`0001` a `0004`).
 5. No painel administrativo, abrir Afiliados para importar o catálogo JSON legado para `affiliate_products`; abrir CMS e usar **Importar antigos** para copiar artigos para D1; a operação ignora slugs que já existem.
 6. Configurar os Secrets e variáveis descritos acima, incluindo `AMAZON_ACCESS_KEY` e `AMAZON_SECRET_KEY` somente se a importação PA-API for utilizada, e `GSC_SERVICE_ACCOUNT_JSON` se o Search Console for usado.
 7. Configurar `CRON_SECRET`, permissões de R2 e as credenciais de e-mail; o agendamento diário já está declarado no Wrangler.
