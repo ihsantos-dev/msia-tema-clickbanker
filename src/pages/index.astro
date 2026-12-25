@@ -7,7 +7,7 @@ import { colorForCategory, CATEGORY_ORDER } from '../lib/categoryColors';
 const siteConfig = readData('siteConfig.json');
 const homeData = readData('home.json', {}) as any;
 
-const allPosts = await getCollection('blog');
+const allPosts = await getCollection('blog', ({ data }) => data.draft !== true);
 
 // Ordena por CATEGORY_ORDER (Comece aqui → Configuração → ...) ao invés de data
 // pra garantir que o scaffold tem ordem narrativa, não cronológica
