@@ -52,6 +52,16 @@ A rota `/api/admin/plugins/redirects` passou a ler e gravar diretamente na tabel
 
 O teste de redirecionamento do painel e a renomeação de categorias ainda precisam ser adaptados para ler/gravar no D1; portanto, esta etapa isolada não conclui a migração do módulo inteiro.
 
+### Teste de redirecionamentos
+
+A rota administrativa de teste foi adaptada para Cloudflare Workers:
+- remove a dependência de `readDataFile` e do filesystem;
+- usa `SITE_URL` do ambiente do Worker, com fallback para a origem da requisição;
+- aceita somente caminhos internos e rejeita URLs externas, evitando que a ferramenta seja usada para fazer requisições arbitrárias a outros hosts;
+- desativa cache na resposta.
+
+A renomeação de categorias ainda permanece pendente e continua dependente do modelo antigo de arquivos/posts.
+
 ## Limitações ainda pendentes
 
 - O `database_id` do Wrangler é intencionalmente um placeholder e precisa ser substituído pelo ID real do D1 antes de qualquer deploy.
