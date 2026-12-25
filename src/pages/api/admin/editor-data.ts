@@ -4,6 +4,7 @@ import categories from '../../../data/categories.json';
 import siteConfig from '../../../data/siteConfig.json';
 import menu from '../../../data/menu.json';
 import home from '../../../data/home.json';
+import promoBar from '../../../data/promoBar.json';
 import privacy from '../../../data/privacy.json';
 import terms from '../../../data/terms.json';
 import sobre from '../../../data/sobre.json';
@@ -68,6 +69,15 @@ function validSiteConfig(value: any) {
   if (value.theme?.primary !== undefined && !/^#[0-9a-fA-F]{6}$/.test(value.theme.primary)) return false;
   return true;
 }
+function validPromoBar(value: any) {
+  return value && typeof value === 'object' && !Array.isArray(value) &&
+    typeof value.enabled === 'boolean' && typeof value.emoji === 'string' && value.emoji.length <= 16 &&
+    typeof value.text === 'string' && value.text.length <= 300 &&
+    typeof value.ctaText === 'string' && value.ctaText.length <= 100 &&
+    typeof value.productSlug === 'string' && value.productSlug.length <= 120 &&
+    (value.productSlug === '' || /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.productSlug)) &&
+    typeof value.dismissible === 'boolean' && ['primary', 'ink'].includes(value.background);
+}
 function validEmailList(value: any) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   if (value.brevoListId !== undefined && (typeof value.brevoListId !== 'string' || value.brevoListId.length > 80)) return false;
@@ -102,10 +112,11 @@ export const GET: APIRoute = async ({ url, request, locals }) => {
   const env = (locals as any).runtime?.env ?? {};
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   const type = url.searchParams.get('type');
-  if (!['authors', 'categories', 'siteConfig', 'menu', 'home', 'privacy', 'terms', 'sobre', 'contato', 'adsense', 'emailList'].includes(type || '')) return json({ error: 'Tipo de conteúdo inválido.' }, 400);
+  if (!['authors', 'categories', 'siteConfig', 'menu', 'home', 'privacy', 'terms', 'sobre', 'contato', 'adsense', 'emailList', 'promoBar'].includes(type || '')) return json({ error: 'Tipo de conteúdo inválido.' }, 400);
   try {
     if (type === 'siteConfig') return env.DB ? json(await readSetting(env.DB, 'siteConfig', siteConfig)) : json(siteConfig);
     if (type === 'menu') return env.DB ? json(await readSetting(env.DB, 'menu', menu)) : json(menu);
+    if (type === 'promoBar') return env.DB ? json(await readSetting(env.DB, 'promoBar', promoBar)) : json(promoBar);
     if (type === 'home') {
       if (!env.DB) return json(home);
       return json(await readSetting(env.DB, 'home', home));
@@ -145,7 +156,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     const body = await request.json().catch(() => null) as any;
     const type = body?.type;
     const data = body?.data;
-    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : type === 'home' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'siteConfig' ? !validSiteConfig(data) : type === 'menu' ? !validMenu(data) : type === 'privacy' || type === 'terms' ? !validLegal(data) : type === 'sobre' || type === 'contato' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'adsense' ? (!data || typeof data !== 'object' || Array.isArray(data) || (data.publisherId !== undefined && (typeof data.publisherId !== 'string' || data.publisherId.length > 80 || (data.publisherId !== '' && !/^ca-pub-[0-9]{8,30}$/.test(data.publisherId))))) : type === 'emailList' ? !validEmailList(data) : true) {
+    if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : type === 'home' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'siteConfig' ? !validSiteConfig(data) : type === 'menu' ? !validMenu(data) : type === 'privacy' || type === 'terms' ? !validLegal(data) : type === 'sobre' || type === 'contato' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'adsense' ? (!data || typeof data !== 'object' || Array.isArray(data) || (data.publisherId !== undefined && (typeof data.publisherId !== 'string' || data.publisherId.length > 80 || (data.publisherId !== '' && !/^ca-pub-[0-9]{8,30}$/.test(data.publisherId))))) : type === 'emailList' ? !validEmailList(data) : type === 'promoBar' ? !validPromoBar(data) : true) {
       return json({ error: 'Dados inválidos para salvar.' }, 400);
     }
     const serialized = JSON.stringify(data);
