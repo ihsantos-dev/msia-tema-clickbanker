@@ -63,7 +63,7 @@ Configurar no ambiente Cloudflare antes de ativar as rotas:
 - `BREVO_API_KEY`: Secret da API Brevo.
 - `CRON_SECRET`: Secret exigido no cabeçalho Bearer do endpoint de processamento.
 - `BREVO_LIST_ID`: opcional; se ausente, a rota usa o ID não secreto configurado em `pluginsConfig.json`.
-- `NEWSLETTER_SENDER_EMAIL` e `NEWSLETTER_SENDER_NAME`: opcionais; podem substituir os dados do remetente presentes em `siteConfig.json`.
+- `NEWSLETTER_SENDER_EMAIL`: obrigatório para o Cron enviar sequências. `NEWSLETTER_SENDER_NAME`: opcional; nome exibido como remetente.
 
 A chave Brevo foi removida da interface de configurações para evitar que seja salva em `pluginsConfig.json`. O ID da lista não é uma credencial e pode permanecer na configuração pública.
 
