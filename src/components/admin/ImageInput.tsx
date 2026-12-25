@@ -6,7 +6,7 @@ const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
 const MAX_SIZE = 500 * 1024; // 500 KB
 
 interface Props {
-  value: string;                  // URL atual (path /uploads/... ou https://...)
+  value: string;                  // URL atual (path /media/... ou https://...)
   onChange: (url: string) => void;
   /** Pasta destino pra uploads. Ex: 'products' → /uploads/products/<file>. Default: 'images' */
   folder?: string;
