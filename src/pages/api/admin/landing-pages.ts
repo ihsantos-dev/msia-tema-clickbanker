@@ -64,15 +64,12 @@ export const PUT: APIRoute = async ({ request, locals }) => {
         JSON.stringify(list).length > 5_000_000) return json({ error: 'Lista de landing pages inválida.' }, 400);
     const available = await env.DB.prepare('SELECT slug FROM products WHERE active=1').all();
     const productSlugs = new Set((available.results ?? []).map((p: any) => p.slug));
-    if (list.some((lp: any) => !productSlugs.has(lp.productSlug))) {
-      return json({ error: 'Uma ou mais landing pages apontam para produtos inexistentes ou inativos.' }, 400);
-    }
     await env.DB.batch([
       env.DB.prepare('DELETE FROM landing_pages'),
       env.DB.prepare("INSERT INTO app_settings(setting_key,setting_json) VALUES('landing_pages_imported','true') ON CONFLICT(setting_key) DO NOTHING"),
       ...list.map((lp: any) => env.DB.prepare(
         "INSERT INTO landing_pages(slug,product_slug,data_json,published,updated_at) VALUES(?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
-      ).bind(lp.slug, lp.productSlug, JSON.stringify(lp), lp.published ? 1 : 0)),
+      ).bind(lp.slug, productSlugs.has(lp.productSlug) ? lp.productSlug : null, JSON.stringify(lp), lp.published ? 1 : 0)),
     ]);
     return json({ success: true, count: list.length });
   } catch { return json({ error: 'Não foi possível salvar as landing pages.' }, 500); }
