@@ -1,10 +1,11 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { readData } from '../lib/readData';
+import { readRuntimeSetting } from '../lib/runtimeSettings';
 
-const sobreData = readData('sobre.json', {}) as any;
-const siteConfig = readData('siteConfig.json');
-const authorsData = readData('authors.json', []) as any[];
+const sobreData = await readRuntimeSetting<any>(Astro.locals, 'sobre', readData('sobre.json', {}));
+const siteConfig = await readRuntimeSetting<any>(Astro.locals, 'siteConfig', readData('siteConfig.json'));
+const authorsData = await readRuntimeSetting<any[]>(Astro.locals, 'authors', readData('authors.json', []));
 
 const hero = sobreData?.hero || {};
 const content = sobreData?.content || {};
