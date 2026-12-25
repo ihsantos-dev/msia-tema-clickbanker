@@ -21,7 +21,7 @@ async function getRedirects(db?: D1Database): Promise<Array<{from_path:string;to
 
 export const onRequest = defineMiddleware(async (context, next) => {
     const { pathname } = context.url;
-    const legacySearch = pathname.match(/^\\/search\\/([^/]+)\\/?$/);
+    const legacySearch = pathname.match(/^\/search\/([^/]+)\/?$/);
     if (legacySearch) {
         try {
             const term = decodeURIComponent(legacySearch[1]);
