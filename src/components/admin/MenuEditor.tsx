@@ -1,7 +1,7 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { Navigation, Plus, Trash2, ChevronUp, ChevronDown, Save, Loader2, AlertCircle, LayoutList, ExternalLink, MousePointerClick } from 'lucide-react';
 import { triggerToast } from './CmsToaster';
-import { githubApi } from '../../lib/adminApi';
+
 
 type MenuItem = {
     label: string;
@@ -21,49 +21,54 @@ export default function MenuEditor() {
 
     useEffect(() => {
         Promise.all([
-            githubApi('read', 'src/data/menu.json').catch(err => err.message.includes('404') ? null : Promise.reject(err)),
-            githubApi('read', 'src/data/siteConfig.json').catch(() => null),
-        ]).then(([menuData, cfgData]) => {
-            if (menuData) {
-                const parsed = JSON.parse(menuData.content || "{}");
-                setItems(Array.isArray(parsed.items) ? parsed.items : []);
-                setFileSha(menuData.sha);
-            }
-            if (cfgData) {
-                const cfg = JSON.parse(cfgData.content);
-                setSiteConfig(cfg);
-                setSiteConfigSha(cfgData.sha);
-                setMenuHoverEnabled(cfg.menuHoverEnabled !== false);
-            }
-        }).catch(err => setError(err.message))
+            fetch('/api/admin/editor-data?type=menu', { credentials: 'same-origin' }).then(async r => {
+                if (!r.ok) throw new Error('Não foi possível carregar o menu.');
+                return r.json();
+            }),
+            fetch('/api/admin/editor-data?type=siteConfig', { credentials: 'same-origin' }).then(async r => {
+                if (!r.ok) throw new Error('Não foi possível carregar as configurações do site.');
+                return r.json();
+            }),
+        ]).then(([menuData, cfg]) => {
+            setItems(Array.isArray(menuData?.items) ? menuData.items : []);
+            setSiteConfig(cfg);
+            setMenuHoverEnabled(cfg?.menuHoverEnabled !== false);
+        }).catch(err => setError(err.message || 'Erro ao carregar menu.'))
           .finally(() => setLoading(false));
     }, []);
 
     async function save() {
         setSaving(true);
         try {
-            await githubApi('write', 'src/data/menu.json', {
-                content: JSON.stringify({ items }, null, 4),
-                sha: fileSha,
+            const saveMenu = await fetch('/api/admin/editor-data', {
+                method: 'PUT',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'menu', data: { items } }),
             });
-            const fresh = await githubApi('read', 'src/data/menu.json');
-            setFileSha(fresh.sha);
+            if (!saveMenu.ok) {
+                const result = await saveMenu.json().catch(() => ({}));
+                throw new Error(result.error || 'Não foi possível salvar o menu.');
+            }
 
-            // Salva menuHoverEnabled em siteConfig.json se mudou
             if (siteConfig && siteConfig.menuHoverEnabled !== menuHoverEnabled) {
                 const newCfg = { ...siteConfig, menuHoverEnabled };
-                await githubApi('write', 'src/data/siteConfig.json', {
-                    content: JSON.stringify(newCfg, null, 4),
-                    sha: siteConfigSha,
+                const saveConfig = await fetch('/api/admin/editor-data', {
+                    method: 'PUT',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ type: 'siteConfig', data: newCfg }),
                 });
-                const freshCfg = await githubApi('read', 'src/data/siteConfig.json');
-                setSiteConfig(JSON.parse(freshCfg.content));
-                setSiteConfigSha(freshCfg.sha);
+                if (!saveConfig.ok) {
+                    const result = await saveConfig.json().catch(() => ({}));
+                    throw new Error(result.error || 'Menu salvo, mas não foi possível salvar a configuração do submenu.');
+                }
+                setSiteConfig(newCfg);
             }
 
             triggerToast('success', 'Menu atualizado!');
         } catch (err: any) {
-            triggerToast('error', err.message);
+            triggerToast('error', err.message || 'Erro ao salvar menu.');
         } finally {
             setSaving(false);
         }
