@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
-import siteConfig from '../../data/siteConfig.json';
 import pluginsConfig from '../../data/pluginsConfig.json';
+import { readRuntimeSetting } from '../../lib/runtimeSettings';
 import { addContact } from '../../plugins/email-list/brevo-api';
 
 export const prerender = false;
@@ -69,7 +69,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     const brevoKey = env.BREVO_API_KEY;
-    const listId = Number(env.BREVO_LIST_ID || (pluginsConfig as any)?.emailList?.brevoListId);
+    const emailListSettings = await readRuntimeSetting<any>(locals, 'emailList', (pluginsConfig as any)?.emailList || {});
+    const listId = Number(env.BREVO_LIST_ID || emailListSettings?.brevoListId);
     if (brevoKey && Number.isInteger(listId) && listId > 0) {
       await addContact(brevoKey, email, listId, name || undefined).catch(() => null);
     }
