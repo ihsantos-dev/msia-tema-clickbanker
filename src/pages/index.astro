@@ -5,10 +5,15 @@ import { readData } from '../lib/readData';
 import { colorForCategory, CATEGORY_ORDER } from '../lib/categoryColors';
 
 const siteConfig = readData('siteConfig.json');
-const homeData = readData('home.json', {}) as any;
-
-const legacyPosts = await getCollection('blog', ({ data }) => data.draft !== true);
 const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+let homeData: any = readData('home.json', {});
+if (runtimeEnv.DB) {
+  try {
+    const row = await runtimeEnv.DB.prepare("SELECT setting_json FROM app_settings WHERE setting_key='home'").first();
+    if (row?.setting_json) homeData = JSON.parse(row.setting_json);
+  } catch { /* Mantém a configuração estática até a migração D1 estar aplicada. */ }
+}
+const legacyPosts = await getCollection('blog', ({ data }) => data.draft !== true);
 let storedPosts: any[] = [];
 if (runtimeEnv.DB) {
   try {
