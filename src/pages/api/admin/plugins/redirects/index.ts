@@ -32,7 +32,7 @@ function normalizeDestination(value: unknown): string {
         throw new Error('Destino inválido.');
     }
 
-    if (/^https?:\\/\\//i.test(raw)) {
+    if (/^https?:\/\//i.test(raw)) {
         let url: URL;
         try {
             url = new URL(raw);
@@ -67,7 +67,7 @@ function normalizeAndValidate(input: unknown) {
         if (!fromRaw || fromRaw.length > 2048 || /[\u0000-\u001f\u007f\\]/.test(fromRaw)) {
             throw new Error('Origem inválida.');
         }
-        if (/^https?:\\/\\//i.test(fromRaw) || /^[a-z][a-z0-9+.-]*:/i.test(fromRaw) || fromRaw.startsWith('//')) {
+        if (/^https?:\/\//i.test(fromRaw) || /^[a-z][a-z0-9+.-]*:/i.test(fromRaw) || fromRaw.startsWith('//')) {
             throw new Error('A origem deve ser um caminho interno.');
         }
 
