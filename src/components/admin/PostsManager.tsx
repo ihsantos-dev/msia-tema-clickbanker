@@ -125,20 +125,13 @@ export default function PostsManager() {
                 draft: quickEditData.draft === true, content: quickEditData.rawBody || '',
                 metadata: quickEditData.metadata || {},
             };
+            const updated = await fetch(`/api/admin/posts/${encodeURIComponent(quickEditData._oldSlug)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            const updatedData = await updated.json();
+            if (!updated.ok) throw new Error(updatedData.error || 'Não foi possível atualizar o artigo.');
             if (quickEditData.slug !== quickEditData._oldSlug) {
-                const created = await fetch('/api/admin/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-                const createdData = await created.json();
-                if (!created.ok) throw new Error(createdData.error || 'Não foi possível renomear o artigo.');
-                const removed = await fetch(`/api/admin/posts/${encodeURIComponent(quickEditData._oldSlug)}`, { method: 'DELETE' });
-                if (!removed.ok) throw new Error('O novo artigo foi criado, mas não foi possível remover o slug anterior.');
                 await createSlugRedirect(quickEditData._oldSlug, quickEditData.slug);
                 triggerToast('Artigo renomeado e redirecionamento criado.', 'success');
-            } else {
-                const updated = await fetch(`/api/admin/posts/${encodeURIComponent(quickEditData.slug)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-                const updatedData = await updated.json();
-                if (!updated.ok) throw new Error(updatedData.error || 'Não foi possível atualizar o artigo.');
-                triggerToast('Artigo atualizado no D1!', 'success');
-            }
+            } else triggerToast('Artigo atualizado no D1!', 'success');
             setEditingSha(null);
             fetchInitialData();
         } catch (e: any) { triggerToast(`Erro: ${e.message}`, 'error'); }
