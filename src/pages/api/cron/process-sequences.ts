@@ -95,7 +95,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
           "UPDATE email_sequence_sends SET sent_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), success=?, provider_message_id=?, error_message=? WHERE subscriber_id=? AND sequence_key=?"
         ).bind(
           result.success ? 1 : 0,
-          null,
+          result.success ? result.messageId || null : null,
           result.success ? null : result.message,
           sub.id,
           sequenceKey,
