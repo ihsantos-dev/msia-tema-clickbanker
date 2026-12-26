@@ -1,0 +1,39 @@
+name: Validate Cloudflare migration foundation
+
+on:
+  pull_request:
+    branches:
+      - main
+      - feat/cloudflare-workers-foundation
+      - feat/cloudflare-runtime-astro5
+  push:
+    branches:
+      - feat/cloudflare-workers-foundation
+      - feat/cloudflare-runtime-astro5
+      - feat/cloudflare-d1-redirects
+      - feat/cloudflare-workers-ai-content
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-foundation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies from lockfile
+        run: bun install --frozen-lockfile
+
+      - name: Build Astro
+        run: bun run build
