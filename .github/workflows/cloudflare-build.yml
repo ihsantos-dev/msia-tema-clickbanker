@@ -25,6 +25,10 @@ jobs:
         run: npm ci --no-audit --no-fund --legacy-peer-deps
       - name: Apply D1 migrations locally
         run: npx --no-install wrangler d1 migrations apply clickbanker-db --local --persist-to .wrangler/d1-test
+      - name: Smoke test D1 schema
+        run: |
+          npx --no-install wrangler d1 execute clickbanker-db --local --command "SELECT (SELECT COUNT(*) FROM products) AS products, (SELECT COUNT(*) FROM landing_pages) AS landing_pages, (SELECT COUNT(*) FROM subscribers) AS subscribers, (SELECT COUNT(*) FROM email_sequence_sends) AS email_sequence_sends, (SELECT COUNT(*) FROM app_settings) AS app_settings, (SELECT COUNT(*) FROM redirects) AS redirects, (SELECT COUNT(*) FROM blog_posts) AS blog_posts;"
+          npx --no-install wrangler d1 execute clickbanker-db --local --command "PRAGMA foreign_key_check;"
       - name: Build Astro
         run: npm run build
       - name: Exclude Worker bundle from static assets
