@@ -8,6 +8,12 @@ function normalize(p:any) {
  if(!p || typeof p!=='object' || !slugOk(p.slug)) throw new Error('Slug inválido.');
  if(typeof p.title!=='string'||!p.title.trim()||typeof p.content!=='string'||!p.content.trim()||!p.pubDate) throw new Error('Título, data e conteúdo são obrigatórios.');
  if(p.title.length>240||p.content.length>500000) throw new Error('Artigo excede o limite permitido.');
+ if(p.description!==undefined&&(typeof p.description!=='string'||p.description.length>2000))throw new Error('Descrição muito longa.');
+ if(p.heroImage!==undefined&&(typeof p.heroImage!=='string'||p.heroImage.length>2048))throw new Error('Imagem de capa inválida.');
+ if(p.category!==undefined&&(typeof p.category!=='string'||p.category.length>160))throw new Error('Categoria inválida.');
+ if(p.author!==undefined&&(typeof p.author!=='string'||p.author.length>160))throw new Error('Autor inválido.');
+ if(p.updatedDate!==undefined&&p.updatedDate!==null&&p.updatedDate!==''&&!Number.isFinite(new Date(p.updatedDate).getTime()))throw new Error('Data de atualização inválida.');
+ if(p.metadata!==undefined&&(!p.metadata||typeof p.metadata!=='object'||Array.isArray(p.metadata)))throw new Error('Metadados inválidos.');
  const date=new Date(p.pubDate); if(!Number.isFinite(date.getTime())) throw new Error('Data inválida.');
  return {slug:p.slug,title:p.title.trim(),description:String(p.description||''),pubDate:date.toISOString(),updatedDate:p.updatedDate?new Date(p.updatedDate).toISOString():null,heroImage:String(p.heroImage||''),category:String(p.category||''),author:String(p.author||''),draft:p.draft===true,content:p.content,metadata:p.metadata&&typeof p.metadata==='object'&&!Array.isArray(p.metadata)?p.metadata:{}};
 }
