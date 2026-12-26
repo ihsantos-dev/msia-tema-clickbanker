@@ -23,8 +23,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const to = typeof body.to === 'string' ? body.to.trim() : '';
     const subject = typeof body.subject === 'string' ? body.subject.trim() : '';
     const htmlContent = typeof body.htmlContent === 'string' ? body.htmlContent : '';
-    if (!to || !subject || !htmlContent) {
-      return json({ success: false, message: 'Campos obrigatórios: to, subject, htmlContent.' }, 400);
+    if (!to || !/^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/.test(to) || !subject || !htmlContent || subject.length > 200 || htmlContent.length > 100000) {
+      return json({ success: false, message: 'Informe um e-mail válido, assunto de até 200 caracteres e conteúdo de até 100 KB.' }, 400);
     }
     if (!env.BREVO_API_KEY) {
       return json({ success: false, message: 'Configure o Secret BREVO_API_KEY no Worker.' }, 503);
