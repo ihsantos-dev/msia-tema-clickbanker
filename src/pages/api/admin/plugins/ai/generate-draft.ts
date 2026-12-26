@@ -1,3 +1,4 @@
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../../lib/auth';
 import { generatePostContent, resolveOutlines } from '../../../../../plugins/ai-generator/generate';
@@ -47,7 +48,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     });
 
     try {
-        const env = (locals as any).runtime?.env ?? {};
+        const env = cloudflareEnv;
         const cookieHeader = request.headers.get('cookie') || '';
         const session = cookieHeader.split(';').map(part => part.trim()).find(part => part.startsWith('admin_session='))
             ?.slice('admin_session='.length);
