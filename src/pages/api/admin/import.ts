@@ -1,3 +1,4 @@
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import JSZip from 'jszip';
 
@@ -109,7 +110,7 @@ function validateDatabase(database: unknown): { ok: boolean; error?: string; row
 }
 
 export const POST: APIRoute = async ({ locals, request }) => {
-  const env = (locals as any).runtime?.env ?? {};
+  const env = cloudflareEnv;
   const db = env.DB;
   if (!db) return json({ error: 'Binding D1 não configurado.' }, 503);
 
