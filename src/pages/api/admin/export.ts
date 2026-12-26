@@ -31,7 +31,8 @@ export const GET: APIRoute = async ({ locals, url }) => {
       const source = [post.heroImage, post.content].join('\n');
       for (const match of source.matchAll(imagePattern)) {
         const key = String(match[1]).split(/[?#"'\s)]/)[0].replace(/^\/+|\/+$/g, '');
-        if (key && !key.split('/').some((part: string) => part === '.' || part === '..')) keys.add(key);
+        const parts = key.split('/');
+        if (key && ['blog', 'images', 'products', 'avatars', 'site'].includes(parts[0]) && !parts.some((part: string) => !part || part === '.' || part === '..' || part.includes('\\'))) keys.add(key);
       }
     }
     if (keys.size > 1000) return json({ error: 'O backup referencia mais de 1.000 imagens. Reduza o conjunto antes de exportar.' }, 413);
@@ -42,7 +43,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
     if (media) {
       for (const key of [...keys].slice(0, 1000)) {
         const object = await media.get(key);
-        if (!object) continue;
+        if (!object) return json({ error: 'Uma imagem referenciada não foi encontrada no R2. O backup foi cancelado para evitar perda de arquivos.' }, 409);
         const bytes = await object.arrayBuffer();
         if (bytes.byteLength > 8 * 1024 * 1024) return json({ error: 'Uma imagem referenciada excede 8 MB e não pode ser incluída no backup.' }, 413);
         imageBytes += bytes.byteLength;
