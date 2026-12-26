@@ -1,92 +1,49 @@
-# MSIA Scaffold
+# ClickBanker
 
-Base completa pra criar blogs com Astro + admin embarcado + 14 plugins prontos.
+Scaffold de afiliado ClickBank baseado em MSIA: Astro 5, painel administrativo, produtos, landing pages, tracking de cliques e plugins editoriais/marketing.
 
-Stack: Astro 5 SSR · Tailwind 3 · React 18 · Bun · Vercel adapter
+## Estado da migração para Cloudflare
 
-## Criar novo blog a partir deste scaffold
+O projeto está em migração do Vercel para Cloudflare Workers. Consulte [CLOUDFLARE_MIGRATION.md](./CLOUDFLARE_MIGRATION.md) para a arquitetura, plano de provisionamento e regras de segurança.
+
+**Importante:** a migração ainda não está concluída. O runtime atual e algumas rotas ainda dependem de filesystem e APIs específicas do Vercel. Não publique esta branch nem configure tráfego de produção até que os módulos de armazenamento, autenticação, newsletter, tracking, uploads e tarefas agendadas estejam migrados e testados.
+
+## Stack atual
+
+- Astro 5 + React 18 + Tailwind 3
+- Painel administrativo em `/admin`
+- Conteúdo Markdown em `src/content/blog/`
+- Configuração e dados legados em `src/data/`
+- Plugins de SEO, Google Search Console, GA4, Meta Pixel, Brevo, afiliados, AdSense, IA, redirects, social sharing e importação WordPress.
+
+## Arquitetura Cloudflare de destino
+
+- Workers para SSR e APIs.
+- D1 para produtos, landing pages, cliques, leads, histórico de e-mails, configurações e redirects.
+- R2 para uploads.
+- Secrets do Worker para credenciais e chaves privadas.
+- Cron Triggers para sequências de e-mail.
+
+O primeiro schema D1 está em `migrations/0001_initial.sql`. Ele define a estrutura inicial, mas as rotas ainda precisam ser conectadas a ela.
+
+## Desenvolvimento local
+
+Requer Bun ou Node.js compatível com a versão do Astro instalada.
 
 ```bash
-bun create github:8linksapp-maker/msia-scaffold meu-blog
-cd meu-blog
 bun install
 bun run dev
 ```
 
-O comando `bun create github:...` faz **degit** automático — clona sem `.git` e roda `bun install`. Depois disso é só rodar `bun run dev` e abrir `http://localhost:4321`.
+Acesse `http://localhost:4321/admin`. Defina uma senha local forte em `.env` usando `.env.example` como referência.
 
-## Primeira configuração
+## Segurança
 
-Em paralelo ao `bun run dev`, abra `http://localhost:4321/admin` e logue com a senha do `.env` (`ADMIN_SECRET`).
+- Nunca commitar tokens, chaves de API, service-account JSON, leads ou histórico de envios.
+- Não usar arquivos JSON versionados como banco de dados de dados pessoais.
+- Não migrar dados reais de clientes sem revisão e autorização.
+- Não executar deploy até os testes de migração serem aprovados.
 
-Os 5 ajustes mais importantes:
+## Plugins
 
-1. `/admin/config` — nome do blog, descrição, cor primária, logo, favicon
-2. `/admin/menu` — items do header
-3. `/admin/categories` — suas categorias (default já tem 5)
-4. `/admin/sobre` + `/admin/contato` — páginas estáticas
-5. `/admin/posts` — primeiro post
-
-Os 5 posts institucionais que vêm no scaffold (`/01-comece-aqui`, `/02-configuracao`, etc) são manual embarcado — leia eles antes de apagar.
-
-## Deploy no Vercel
-
-```bash
-# Configure env vars no painel Vercel:
-ADMIN_SECRET=<senha-do-admin>
-GITHUB_TOKEN=<personal-access-token>
-GITHUB_OWNER=<seu-usuario>
-GITHUB_REPO=<repo-do-blog>
-```
-
-Conecte o repo do blog ao Vercel e faça deploy. O admin escreve no GitHub via Octokit; cada save = commit. Vercel rebuilda automático.
-
-## Estrutura
-
-```
-src/
-├── content/blog/        ← posts em Markdown
-├── data/                ← config + dados editáveis pelo admin (JSON)
-├── pages/               ← rotas Astro
-│   ├── admin/           ← painel administrativo
-│   └── [slug].astro     ← template do post
-├── components/          ← UI components
-├── plugins/             ← 14 plugins (SEO, AI, Email, Affiliates, etc)
-├── layouts/
-├── lib/                 ← helpers (categoryColors, slugify, readData)
-└── styles/global.css    ← design system + tokens OKLCH
-```
-
-## Design system
-
-- **Tema**: light por default (off-white warm canvas)
-- **Tipografia**: Switzer (variable, Fontshare) + JetBrains Mono pra accents
-- **Cores categoria** (5, committed OKLCH, fixas no scaffold):
-  - Comece aqui · terracota `#c55c3e`
-  - Configuração · azul-tinta `#3458a2`
-  - Conteúdo · oliva `#5f7436`
-  - Plugins · ocre `#c49838`
-  - Inspiração · vinho `#8c344c`
-
-Cada post herda a cor da sua categoria — vira um bloco colorido na home e no hero da página.
-
-## Plugins inclusos
-
-| Plugin | O que faz |
-|---|---|
-| SEO | Schema.org Article/Breadcrumb/Website |
-| Google Search Console | Meta de verificação |
-| Google Tag (GA4) | Tracking |
-| Meta Pixel | Tráfego pago |
-| Email List | Brevo (popup/inline/sidebar) |
-| Cookie Consent | LGPD/GDPR |
-| Affiliates | Cards Amazon |
-| AdSense | Header injection |
-| Related Posts | 3 artigos automáticos |
-| Social Share | Botões de compartilhamento |
-| Redirects | 301 sem mexer no código |
-| AI Generator | OpenAI + Pexels |
-| WP Importer | XML do WordPress |
-| Slots | Esqueleto interno |
-
-Configurar em `/admin/plugins` (todos desativados por default).
+Configuração pelo painel em `/admin/plugins`. Mantenha credenciais privadas fora dos arquivos versionados.
