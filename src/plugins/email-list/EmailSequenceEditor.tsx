@@ -28,7 +28,7 @@ export default function EmailSequenceEditor() {
     const [sendingId, setSendingId] = useState<string | null>(null);
     const [testEmail, setTestEmail] = useState('');
     const [sendResults, setSendResults] = useState<Record<string, { ok: boolean; msg: string }>>({});
-    const [sequenceStats, setSequenceStats] = useState<Array<{ sequenceKey: string; sent: number; failed: number; lastSentAt: string }>>([]);
+    const [sequenceStats, setSequenceStats] = useState<Array<{ sequenceKey: string; sent: number; failed: number; unknown?: number; lastSentAt: string }>>([]);
     const [lastRunAt, setLastRunAt] = useState<string | null>(null);
 
     useEffect(() => {
@@ -165,7 +165,7 @@ export default function EmailSequenceEditor() {
                 <div>
                     <p className="font-bold text-violet-800 text-sm">Sequência automática</p>
                     <p className="text-violet-700 text-xs mt-0.5 leading-relaxed">
-                        Emails processados pelo Cron do Cloudflare. O agendamento será configurado na etapa de infraestrutura.
+                        Emails processados a cada 15 minutos, com até 3 envios por execução. Entregas incertas não são reenviadas automaticamente; confira o histórico da Brevo antes de tentar novamente.
                         {lastRunAt && (
                             <> Última execução: <span className="font-semibold">{new Date(lastRunAt).toLocaleString('pt-BR')}</span>.</>
                         )}
@@ -206,8 +206,8 @@ export default function EmailSequenceEditor() {
                                     <span className="w-7 h-7 bg-violet-100 text-violet-700 rounded-full flex items-center justify-center text-xs font-bold">{idx + 1}</span>
                                     <span className="text-sm font-bold text-slate-700">Email #{idx + 1}</span>
                                     {stat && (
-                                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-700">
-                                            Enviado para {stat.sent} inscritos{stat.failed > 0 ? ` (${stat.failed} falha${stat.failed > 1 ? 's' : ''})` : ''}
+                                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${stat.failed > 0 || (stat.unknown ?? 0) > 0 ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-700'}`}>
+                                            Enviado para {stat.sent} inscritos{stat.failed > 0 ? ` (${stat.failed} falha${stat.failed > 1 ? 's' : ''})` : ''}{(stat.unknown ?? 0) > 0 ? ` (${stat.unknown} entrega${stat.unknown > 1 ? 's' : ''} incerta${stat.unknown > 1 ? 's' : ''}; conferir Brevo)` : ''}
                                         </span>
                                     )}
                                 </div>
