@@ -78,6 +78,13 @@ export const PUT: APIRoute = async ({ request, locals }) => {
       return json({ error: 'Lista de produtos inválida.' }, 400);
     }
 
+    if (products.length === 0) {
+      const existing = await db.prepare('SELECT slug FROM products LIMIT 1').all<{ slug: string }>();
+      if ((existing.results ?? []).length > 0) {
+        return json({ error: 'A lista vazia não pode desativar todo o catálogo. Preserve os produtos ou faça a remoção individual pelo painel.' }, 409);
+      }
+    }
+
     const seen = new Set<string>();
     for (const value of products) {
       const product = value as Product | null;
