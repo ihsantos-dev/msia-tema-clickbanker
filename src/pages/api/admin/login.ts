@@ -1,3 +1,4 @@
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { createSession } from '../../../lib/auth';
 
@@ -49,7 +50,7 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 
 export const POST: APIRoute = async ({ request, locals }) => {
     try {
-        const env = (locals as any).runtime?.env ?? {};
+        const env = cloudflareEnv;
         if (!env.ADMIN_PASSWORD || !env.ADMIN_SESSION_SECRET || new TextEncoder().encode(env.ADMIN_SESSION_SECRET).byteLength < 32 || !env.DB) return json({ error: 'Login indisponível: configure ADMIN_PASSWORD, ADMIN_SESSION_SECRET e D1.' }, 503);
 
         const raw = await readBodyLimited(request, 2048);
