@@ -650,11 +650,11 @@ export default function AffiliateManager() {
                     <div>
                       <label className={labelClass}>URL da Imagem</label>
                       <input
-                        type="url"
+                        type="text"
                         value={form.image}
                         onChange={e => setForm(f => ({ ...f, image: e.target.value }))}
                         className={inputClass}
-                        placeholder="https://m.media-amazon.com/images/..."
+                        placeholder="https://... ou /images/produto.webp"
                       />
                     </div>
                     {form.image && (
