@@ -32,6 +32,32 @@ function safeExternalUrl(value: string): URL | null {
     return url;
   } catch { return null; }
 }
+async function readBoundedText(request: Request, maxBytes: number): Promise<string> {
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declared) && declared > maxBytes) throw new RangeError('payload-too-large');
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new RangeError('payload-too-large');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return new TextDecoder().decode(bytes);
+}
 const imageTypes: Record<string, { mime: string; ext: string }> = {
   'image/jpeg': { mime: 'image/jpeg', ext: 'jpg' },
   'image/png': { mime: 'image/png', ext: 'png' },
@@ -98,8 +124,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!env.DB || !env.MEDIA) return json({ error: 'Bindings D1 e R2 não configurados.' }, 503);
 
   try {
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > 6 * 1024 * 1024) return json({ error: 'Lote de importação excede 6 MB.' }, 413);
+    let raw: string;
+    try {
+      raw = await readBoundedText(request, 6 * 1024 * 1024);
+    } catch {
+      return json({ error: 'Lote de importação excede 6 MB.' }, 413);
+    }
     const data = JSON.parse(raw);
     if (!Array.isArray(data.posts) || data.posts.length > 10 ||
         !Array.isArray(data.categories) || data.categories.length > 300 ||
