@@ -29,13 +29,13 @@ export const GET: APIRoute = async ({ request, locals }) => {
 
   try {
     const result = await db.prepare(
-      'SELECT CAST(sequence_key AS INTEGER) AS sequenceIndex, SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) AS sent, SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) AS failed, MAX(sent_at) AS lastSentAt FROM email_sequence_sends GROUP BY sequence_key ORDER BY CAST(sequence_key AS INTEGER)'
-    ).bind().all<{ sequenceIndex: number; sent: number; failed: number; lastSentAt: string }>();
+      'SELECT sequence_key AS sequenceKey, SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) AS sent, SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) AS failed, MAX(sent_at) AS lastSentAt FROM email_sequence_sends GROUP BY sequence_key ORDER BY MAX(sent_at) DESC'
+    ).bind().all<{ sequenceKey: string; sent: number; failed: number; lastSentAt: string }>();
     const rows = result.results ?? [];
     const lastRunAt = rows.reduce((max, row) => row.lastSentAt > max ? row.lastSentAt : max, '') || null;
     return json({
       stats: rows.map(row => ({
-        sequenceIndex: Number(row.sequenceIndex),
+        sequenceKey: String(row.sequenceKey),
         sent: Number(row.sent),
         failed: Number(row.failed),
         lastSentAt: row.lastSentAt,
