@@ -17,7 +17,7 @@ Este documento registra a preparação do ambiente Cloudflare sem ativar serviç
 - Ferramentas de build (Astro, adapter, integrações e Tailwind) foram movidas para `devDependencies`; atualizações compatíveis com SemVer foram aplicadas ao lockfile e testadas.
 - Auditoria `npm audit --omit=dev`: 2 alertas baixos, sem alertas moderados, altos ou críticos nas dependências de produção. Os alertas restantes vêm de Quill 2.0.3 e seu wrapper, relativos à exportação HTML; o advisory não tem patch upstream conhecido.
 - Auditoria completa: 19 alertas (1 crítico, 8 altos, 6 moderados, 4 baixos), concentrados nas dependências de build. `imageService: 'passthrough'` desativa a otimização de imagens Astro/Sharp, que não é usada pelo site. Uma migração principal para Astro 7.4+ e adapter Cloudflare 15+ exige substituir Wrangler pelo CLI `cf` e migrar para `cloudflare.config.ts`; não foi misturada a esta etapa.
-- CI de código e lockfile passou no commit `ce209d8062c5b809d8d23bf1fdae1847478a1de0`, run [52005487707](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52005487707), incluindo migrations D1 locais, smoke test, backup D1-only v4, rejeição de backup legado, sanitizador HTML, build Astro e validação do bundle Cloudflare. Os commits posteriores ao commit validado alteraram apenas documentação.
+- CI completo passou no HEAD `d2e95776c4a185ca2266811c81903a02f65b9d6f`, run [52005831058](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52005831058), incluindo instalação pelo lockfile, auditoria npm, migrations D1 locais, smoke test, backup D1-only v4, rejeição de backup legado, sanitizador HTML, build Astro e validação do bundle Cloudflare.
 - PRs #1 a #4 continuam abertos e em rascunho. A cadeia de dependências está definida: #1 (`feat/cloudflare-workers-foundation`) → #2 (`feat/cloudflare-runtime-astro5`) → #3 (`feat/cloudflare-d1-redirects`) → #4 (`feat/cloudflare-workers-ai-content`). O PR #4 foi retargetado para a branch do PR #3, sem merge de código.
 - A branch do PR #1 diverge da `main`: está 7 commits à frente e 4 atrás da `main`. É necessário revisar/sincronizar essa divergência antes de qualquer merge sequencial. Não forçar merge nem descartar commits.
 
@@ -26,7 +26,7 @@ Este documento registra a preparação do ambiente Cloudflare sem ativar serviç
 - [x] Adaptar os campos de imagem do editor de artigos, logo/favicon, autores, produtos e landing pages para URL HTTPS ou assets em `/public`; uploads diretos foram removidos/desativados.
 - [x] Exportação e restauração D1-only implementadas no formato v4; imagens externas e arquivos estáticos não são incluídos.
 - [ ] Fazer revisão visual e testes funcionais de imagens externas e assets `/public` no Worker real, depois de configurar o ambiente.
-- [x] CI automatizado aprovado no commit de código `ce209d8062c5b809d8d23bf1fdae1847478a1de0`, run [52005487707](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52005487707): migrations D1 locais, smoke test, backup v4 D1-only e rejeição de backups legados, sanitizador HTML, build Astro e bundle Cloudflare.
+- [x] CI automatizado aprovado no HEAD `d2e95776c4a185ca2266811c81903a02f65b9d6f`, run [52005831058](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52005831058): migrations D1 locais, smoke test, backup v4 D1-only e rejeição de backups legados, sanitizador HTML, build Astro e bundle Cloudflare.
 - [ ] Executar testes funcionais das rotas no Worker real antes de considerar o ambiente pronto.
 - [ ] Confirmar inventário e estratégia de preservação dos dados da hospedagem anterior, incluindo Brevo. Não assumir que arquivos JSON vazios significam ausência de dados.
 - [ ] Contatos que já cancelaram inscrição não são reativados automaticamente (HTTP 409); implementar um fluxo explícito de nova confirmação antes de permitir reentrada.
@@ -116,7 +116,7 @@ Publicar somente quando todos os itens acima estiverem aprovados, nenhum placeho
 - PR #1: base `main`, branch `feat/cloudflare-workers-foundation`; está 7 commits à frente e 4 atrás de `main`.
 - PR #2: base `feat/cloudflare-workers-foundation`, branch `feat/cloudflare-runtime-astro5`.
 - PR #3: base `feat/cloudflare-runtime-astro5`, branch `feat/cloudflare-d1-redirects`.
-- PR #4: base `feat/cloudflare-d1-redirects`, branch `feat/cloudflare-workers-ai-content`; 562 commits à frente e 0 atrás da base; CI do HEAD atual aprovado. O PR continua em rascunho.
+- PR #4: base `feat/cloudflare-d1-redirects`, branch `feat/cloudflare-workers-ai-content`; 566 commits à frente e 0 atrás da base; CI do HEAD atual aprovado. O PR continua em rascunho.
 - Próxima ação de GitHub: revisar os quatro commits exclusivos de `main` e os quatro commits exclusivos do PR #1; só depois sincronizar a branch-base e revalidar a cadeia, sem squash/merge automático enquanto houver divergência.
 
 ## Ações que permanecem bloqueadas
