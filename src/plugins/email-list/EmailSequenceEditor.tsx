@@ -28,7 +28,7 @@ export default function EmailSequenceEditor() {
     const [sendingId, setSendingId] = useState<string | null>(null);
     const [testEmail, setTestEmail] = useState('');
     const [sendResults, setSendResults] = useState<Record<string, { ok: boolean; msg: string }>>({});
-    const [sequenceStats, setSequenceStats] = useState<Array<{ sequenceIndex: number; sent: number; failed: number; lastSentAt: string }>>([]);
+    const [sequenceStats, setSequenceStats] = useState<Array<{ sequenceKey: string; sent: number; failed: number; lastSentAt: string }>>([]);
     const [lastRunAt, setLastRunAt] = useState<string | null>(null);
 
     useEffect(() => {
@@ -42,7 +42,7 @@ export default function EmailSequenceEditor() {
         ])
             .then(([data, stats]) => {
                 setEmails((data.sequences ?? []).map((s: any, i: number) => ({
-                    id: `seq_${i}_${Date.now()}`,
+                    id: typeof s.id === 'string' ? s.id : `legacy_${i}`,
                     subject: s.subject ?? '',
                     body: s.body ?? '',
                     delayDays: s.delayDays ?? 1,
@@ -58,7 +58,7 @@ export default function EmailSequenceEditor() {
 
     function addEmail() {
         setEmails(prev => [...prev, {
-            id: `new_${Date.now()}`,
+            id: `seq_${crypto.randomUUID()}`,
             subject: '',
             body: '',
             delayDays: prev.length === 0 ? 1 : prev[prev.length - 1].delayDays + 1,
@@ -78,6 +78,7 @@ export default function EmailSequenceEditor() {
         triggerToast('Salvando sequência...', 'progress', 30);
         try {
             const sequences = emails.map(e => ({
+                id: e.id,
                 subject: e.subject.trim(),
                 body: e.body.trim(),
                 delayDays: Number(e.delayDays),
@@ -195,7 +196,8 @@ export default function EmailSequenceEditor() {
             ) : (
                 <div className="space-y-4">
                     {emails.map((emailItem, idx) => {
-                        const stat = sequenceStats.find(s => s.sequenceIndex === idx);
+                        const legacyKey = emailItem.id.startsWith('legacy_') ? emailItem.id.slice('legacy_'.length) : emailItem.id;
+                        const stat = sequenceStats.find(s => s.sequenceKey === emailItem.id || s.sequenceKey === legacyKey);
                         return (
                         <div key={emailItem.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
                             {/* Header do email */}
