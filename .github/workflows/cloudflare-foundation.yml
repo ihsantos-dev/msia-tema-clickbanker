@@ -4,14 +4,9 @@ on:
   pull_request:
     branches:
       - main
-      - feat/cloudflare-workers-foundation
-      - feat/cloudflare-runtime-astro5
   push:
     branches:
       - feat/cloudflare-workers-foundation
-      - feat/cloudflare-runtime-astro5
-      - feat/cloudflare-d1-redirects
-      - feat/cloudflare-workers-ai-content
 
 permissions:
   contents: read
