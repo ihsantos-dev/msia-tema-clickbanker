@@ -4,7 +4,7 @@ Scaffold de afiliado ClickBank baseado em MSIA: Astro 5, painel administrativo, 
 
 ## Estado da migração para Cloudflare
 
-O projeto está em migração do Vercel para Cloudflare Workers. Consulte [CLOUDFLARE_MIGRATION.md](./CLOUDFLARE_MIGRATION.md) para a arquitetura, os módulos migrados, o provisionamento pendente e as regras de segurança.
+O projeto está em migração do Vercel para Cloudflare Workers. Consulte [CLOUDFLARE_MIGRATION.md](./CLOUDFLARE_MIGRATION.md) para a arquitetura, os módulos migrados, o inventário legado e as regras de segurança. Para preparar uma publicação sem executar operações remotas, siga também o [checklist de pré-produção](./CLOUDFLARE_PRODUCTION_PREFLIGHT.md).
 
 **Importante:** a migração ainda não está concluída nem liberada para produção. A branch atual é de desenvolvimento e validação. Não configure tráfego de produção até concluir a revisão de todos os módulos, provisionar os recursos Cloudflare e executar testes de integração no Worker real.
 
@@ -23,7 +23,7 @@ As migrações do banco D1 estão em `migrations/`. Consulte `CLOUDFLARE_MIGRATI
 
 ## Desenvolvimento local
 
-**A instalação local está temporariamente pendente:** os arquivos de lock atuais ainda não correspondem às dependências Cloudflare declaradas em `package.json`. Não use `bun install` nem `npm ci` até que o lockfile seja regenerado e validado. A CI atual usa npm; as instruções definitivas serão publicadas após essa reconciliação.
+A CI atual usa `npm ci` e valida o build Astro e o bundle Cloudflare. Para reproduzir a validação local, use Node.js e npm compatíveis com o workflow e execute `npm ci` seguido de `npm run build`. Não misture gerenciadores de pacotes nem regenere o lockfile sem necessidade.
 
 ## Segurança
 
