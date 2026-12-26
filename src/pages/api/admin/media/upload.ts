@@ -6,6 +6,8 @@ export const POST:APIRoute=async({locals,request})=>{
  const bucket=(((locals as any).runtime?.env??{}) as Env).MEDIA;
  const json=(d:unknown,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
  if(!bucket)return json({error:'Binding R2 (MEDIA) não configurado.'},503);
+ const declaredLength=Number(request.headers.get('content-length')||0);
+ if(Number.isFinite(declaredLength)&&declaredLength>9*1024*1024)return json({error:'A requisição excede o limite de 9 MB.'},413);
  try{
   const form=await request.formData(),file=form.get('file');if(!(file instanceof File))return json({error:'Selecione uma imagem.'},400);
   const requestedFolder=String(form.get('folder')||'images');
