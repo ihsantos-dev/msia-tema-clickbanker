@@ -57,7 +57,7 @@ export default function BackupManager({ siteName }: { siteName: string }) {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      triggerToast(`Backup completo exportado: ${rowsCount} registros D1 + ${mediaCount} arquivos R2`, 'success');
+      triggerToast(`Backup D1 exportado: ${rowsCount} registros. Mídia não incluída.`, 'success');
     } catch (err: any) {
       triggerToast(`Erro: ${err.message || err}`, 'error');
     } finally {
@@ -146,7 +146,7 @@ export default function BackupManager({ siteName }: { siteName: string }) {
               Backup completo
             </h1>
             <p className="text-sm text-ink-muted mt-1 leading-relaxed">
-              O arquivo ZIP inclui os dados operacionais do D1 (produtos, afiliados, landing pages, inscritos, sequências, configurações, redirecionamentos, cliques e artigos) e os arquivos do R2. Segredos do Cloudflare e limites temporários de login/inscrição ficam de fora.
+              O ZIP inclui os dados operacionais do D1 (produtos, afiliados, landing pages, inscritos, sequências, configurações, redirecionamentos, cliques e artigos). Imagens e arquivos de mídia não são incluídos. Segredos do Cloudflare e limites temporários de login/inscrição ficam de fora.
             </p>
           </div>
         </div>
@@ -162,7 +162,7 @@ export default function BackupManager({ siteName }: { siteName: string }) {
             <h2 className="font-bold text-ink">Exportar</h2>
           </div>
           <p className="text-sm text-ink-muted mb-5 leading-relaxed">
-            Baixa um ZIP com os registros D1 e arquivos R2 permitidos, sem exportar senhas ou tokens.
+            Baixa um ZIP somente com os registros D1, sem exportar senhas ou tokens. Imagens externas e arquivos estáticos não são incluídos.
           </p>
           <button
             onClick={handleExport}
@@ -187,7 +187,7 @@ export default function BackupManager({ siteName }: { siteName: string }) {
             <h2 className="font-bold text-ink">Importar</h2>
           </div>
           <p className="text-sm text-ink-muted mb-5 leading-relaxed">
-            Restaure um backup completo. Confira as quantidades e os conflitos antes de aplicar.
+            Restaure um backup D1-only v4. Backups antigos que dependem de arquivos de mídia (não incluídos) não podem ser restaurados neste modo.
           </p>
           <input
             ref={fileRef}
@@ -287,7 +287,7 @@ Selecionar .zip
               {/* Tabelas */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {preview.manifest?.version === 2 ? <FileTable title="Artigos" icon={FileText} items={preview.posts} /> : <TableSummary tables={preview.tables || {}} applied={!!preview.applied} />}
-                <FileTable title="Arquivos R2" icon={ImageIcon} items={preview.images} />
+                <FileTable title="Mídia (não incluída no backup D1)" icon={ImageIcon} items={preview.images} />
               </div>
               {preview.note && <p className="mt-4 text-xs text-amber-700">{preview.note}</p>}
 
