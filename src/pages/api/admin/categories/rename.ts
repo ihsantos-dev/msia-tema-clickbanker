@@ -11,6 +11,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const db = env.DB;
   if (!db) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {
+    const declaredLength = Number(request.headers.get('content-length') || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > 16_384) return json({ error: 'Requisição muito grande.' }, 413);
     const raw = await request.text();
     if (new TextEncoder().encode(raw).byteLength > 16_384) return json({ error: 'Requisição muito grande.' }, 413);
     let parsed: unknown;
