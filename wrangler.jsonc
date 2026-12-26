@@ -11,7 +11,7 @@
     "binding": "ASSETS"
   },
   "vars": {
-    "SITE_URL": "https://example.com",
+    "SITE_URL": "https://clickbanker.ihsantosbitcoin.workers.dev",
     "AI_TEXT_MODEL": "@cf/google/gemma-4-26b-a4b-it"
   },
   "ai": {
