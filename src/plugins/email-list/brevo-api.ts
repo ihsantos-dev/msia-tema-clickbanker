@@ -55,7 +55,7 @@ export async function sendTransactionalEmail(
     senderEmail: string,
     senderName: string,
     idempotencyKey?: string
-): Promise<{ success: boolean; message: string; messageId?: string; deliveryUnknown?: boolean }> {
+): Promise<{ success: boolean; message: string; messageId?: string; deliveryUnknown?: boolean; retryable?: boolean }> {
     const body = {
         sender: { email: senderEmail, name: senderName },
         to: [{ email: to }],
@@ -97,6 +97,7 @@ export async function sendTransactionalEmail(
             message,
             // 5xx pode ocorrer depois que o provedor aceitou a mensagem.
             deliveryUnknown: res.status >= 500,
+            retryable: res.status === 429,
         };
     } catch {
         // Timeout/conexão perdida não prova que o provedor deixou de aceitar o envio.
