@@ -187,7 +187,7 @@ export default function AuthorsEditor() {
                             <div className="space-y-2">
                                 <label className="block text-xs font-black text-ink-faint uppercase tracking-widest text-center">URL da foto do autor (HTTPS)</label>
                                 <input
-                                    type="url"
+                                    type="text"
                                     placeholder="https://exemplo.com/foto.jpg ou /uploads/images/foto.jpg"
                                     value={tempAuthor.avatar || ''}
                                     onChange={e => setTempAuthor({ ...tempAuthor, avatar: e.target.value })}
