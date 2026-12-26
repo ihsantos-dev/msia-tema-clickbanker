@@ -66,6 +66,10 @@ function validImage(bytes: Uint8Array, mime: string) {
   if (mime === 'image/avif') return sig.slice(4, 8) === 'ftyp' && ['avif', 'avis'].includes(sig.slice(8, 12));
   return false;
 }
+async function sha256(bytes: ArrayBuffer | Uint8Array) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest)).map(value => value.toString(16).padStart(2, '0')).join('');
+}
 function isRecord(value: unknown): value is Record<string, any> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
@@ -129,6 +133,9 @@ export const POST: APIRoute = async ({ locals, request }) => {
       return json({ error: 'Backup editorial v2 detectado. Esta versão completa aceita backups v3; mantenha o arquivo original e use a exportação v3 atualizada.' }, 400);
     }
     if (manifest?.version !== 3) return json({ error: 'Versão de backup não suportada.' }, 400);
+    if (typeof manifest.databaseSha256 !== 'string' || await sha256(new TextEncoder().encode(JSON.stringify(manifest.database))) !== manifest.databaseSha256) {
+      return json({ error: 'A verificação SHA-256 dos dados D1 falhou. O backup pode estar corrompido.' }, 400);
+    }
     const checked = validateDatabase(manifest.database);
     if (!checked.ok || !checked.rows) return json({ error: checked.error || 'Dados D1 inválidos.' }, 400);
 
@@ -148,6 +155,9 @@ export const POST: APIRoute = async ({ locals, request }) => {
     for (const item of manifest.media) {
       if (!isRecord(item) || typeof item.key !== 'string' || !safeMediaKey(item.key) ||
           !Number.isInteger(item.size) || item.size <= 0 || item.size > 8 * 1024 * 1024 ||
+          typeof item.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(item.sha256) ||
+          typeof item.etag !== 'string' || item.etag.length > 200 ||
+          typeof item.cacheControl !== 'string' || item.cacheControl.length > 512 ||
           !['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes(item.contentType)) {
         return json({ error: 'O manifesto contém metadados de mídia inválidos.' }, 400);
       }
@@ -161,7 +171,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
       totalMediaBytes += item.size;
       if (totalMediaBytes > MAX_MEDIA_BYTES) return json({ error: 'Os arquivos R2 excedem 30 MB.' }, 413);
       const bytes = await entry.async('uint8array');
-      if (bytes.byteLength !== item.size || !validImage(bytes, item.contentType)) {
+      if (bytes.byteLength !== item.size || await sha256(bytes) !== item.sha256 || !validImage(bytes, item.contentType)) {
         return json({ error: `O arquivo ${item.key} não passou na validação de imagem.` }, 415);
       }
       mediaItems.push({ key: item.key, size: item.size, mime: item.contentType, bytes });
