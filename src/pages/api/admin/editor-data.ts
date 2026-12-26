@@ -11,6 +11,7 @@ import sobre from '../../../data/sobre.json';
 import contato from '../../../data/contato.json';
 import pluginsConfig from '../../../data/pluginsConfig.json';
 import { validateSession } from '../../../lib/auth';
+import { isSafeImageSource } from '../../../lib/safeImageSource';
 
 
 async function readJsonLimited(request: Request): Promise<any | null> {
@@ -84,6 +85,8 @@ function validMenu(value: any) {
 function validSiteConfig(value: any) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   if (value.name !== undefined && (typeof value.name !== 'string' || value.name.length > 120)) return false;
+  if (value.logo !== undefined && !isSafeImageSource(value.logo)) return false;
+  if (value.favicon !== undefined && !isSafeImageSource(value.favicon)) return false;
   if (value.description !== undefined && (typeof value.description !== 'string' || value.description.length > 500)) return false;
   if (value.url !== undefined) {
     try { const u = new URL(value.url); if (u.protocol !== 'https:' || u.username || u.password) return false; }
@@ -175,7 +178,7 @@ function validAuthors(value: any) {
   return Array.isArray(value) && value.length <= 300 && value.every(item =>
     item && typeof item === 'object' && typeof item.name === 'string' && item.name.trim().length > 0 &&
     item.name.length <= 160 && (item.id === undefined || (typeof item.id === 'string' && item.id.length <= 120)) &&
-    (item.avatar === undefined || (typeof item.avatar === 'string' && item.avatar.length <= 2048)) &&
+    isSafeImageSource(item.avatar) &&
     (item.bio === undefined || (typeof item.bio === 'string' && item.bio.length <= 4000))
   );
 }
