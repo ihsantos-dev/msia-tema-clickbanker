@@ -13,8 +13,8 @@ writeFileSync(configPath, JSON.stringify({
 
 const port = 8799;
 const url = `http://127.0.0.1:${port}`;
-const child = spawn('npx', [
-  '--no-install', 'wrangler', 'dev', '--config', configPath,
+const child = spawn(process.execPath, [
+  'node_modules/wrangler/bin/wrangler.js', 'dev', '--config', configPath,
   '--local', '--ip', '127.0.0.1', '--port', String(port)
 ], { stdio: ['ignore', 'pipe', 'pipe'] });
 
