@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+
+// Wrangler validates the configured assets directory even for this isolated test Worker.
+mkdirSync('dist', { recursive: true });
 
 const port = 8799;
 const url = `http://127.0.0.1:${port}`;
