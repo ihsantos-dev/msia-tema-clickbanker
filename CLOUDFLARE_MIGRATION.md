@@ -45,7 +45,7 @@ O antigo `wrangler.jsonc` foi removido da branch de migração. Wrangler permane
 
 ## Auditoria de dependências
 
-O lockfile atualizado foi auditado no CI: **2 vulnerabilidades baixas, 0 moderadas, 0 altas e 0 críticas**, tanto na árvore completa quanto nas dependências de produção. As duas referências são o mesmo alerta de Quill 2.0.3, propagado pelo wrapper `react-quill-new`: vulnerabilidade na exportação HTML, sem versão upstream corrigida. O editor não oferece ferramentas de fórmula/vídeo no toolbar, não chama `getSemanticHTML()`/`getHTML()` e o conteúdo salvo passa pelo sanitizador no servidor. O alerta foi mantido documentado em vez de aplicar um fork não oficial.
+O lockfile atualizado foi auditado no CI: **2 vulnerabilidades baixas, 0 moderadas, 0 altas e 0 críticas**, tanto na árvore completa quanto nas dependências de produção. As duas referências são o mesmo alerta de Quill 2.0.3, propagado pelo wrapper `react-quill-new`: vulnerabilidade na exportação HTML, sem versão upstream corrigida. O editor não oferece ferramentas de fórmula/vídeo no toolbar e o conteúdo salvo passa pelo sanitizador no servidor. O alerta continua documentado porque o pacote Quill ainda não publicou correção upstream. O alerta foi mantido documentado em vez de aplicar um fork não oficial.
 
 ## Validação automatizada
 
