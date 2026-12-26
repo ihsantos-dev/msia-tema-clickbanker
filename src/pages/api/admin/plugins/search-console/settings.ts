@@ -1,6 +1,29 @@
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../../lib/auth';
 
+
+async function readJsonLimited(request: Request): Promise<any | null> {
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (declared > 4096) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 4096) { await reader.cancel(); return null; }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try { return JSON.parse(new TextDecoder().decode(bytes)); } catch { return null; }
+}
+
 export const prerender = false;
 
 function json(data: unknown, status = 200) {
@@ -37,7 +60,8 @@ export const PUT: APIRoute = async ({ request, locals }) => {
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {
-    const body = await request.json().catch(() => null) as any;
+    const body = await readJsonLimited(request) as any;
+    if (!body) return json({ error: 'Corpo JSON inválido ou maior que 4 KB.' }, 413);
     const verificationTag = typeof body?.verificationTag === 'string' ? body.verificationTag.trim() : '';
     const siteUrl = typeof body?.siteUrl === 'string' ? body.siteUrl.trim() : '';
     if (verificationTag.length > 500 || siteUrl.length > 500) return json({ error: 'Configuração excede o limite permitido.' }, 400);
