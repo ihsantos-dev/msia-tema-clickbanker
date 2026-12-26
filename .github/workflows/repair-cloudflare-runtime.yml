@@ -37,7 +37,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch origin feat/cloudflare-workers-foundation
-          git merge --no-edit origin/feat/cloudflare-workers-foundation
+          # Keep the runtime branch's expanded migration notes if both branches edited this file.
+          git merge --no-edit -X ours origin/feat/cloudflare-workers-foundation
           git add bun.lock
           if ! git diff --cached --quiet; then
             git commit -m "chore: regenerate Bun lockfile and sync foundation"
