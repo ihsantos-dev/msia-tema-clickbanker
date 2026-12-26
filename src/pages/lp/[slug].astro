@@ -16,7 +16,8 @@ let lp: any = null;
 let product: Product | null = null;
 let foundInD1 = false;
 
-if (db && slug) {
+if (db) {
+  foundInD1 = true;
   try {
     const row = await db.prepare('SELECT data_json FROM landing_pages WHERE slug=? AND published=1').bind(slug).first();
     if (row?.data_json) {
@@ -32,7 +33,6 @@ if (db && slug) {
       }
     }
   } catch {
-    foundInD1 = false;
     lp = null;
     product = null;
   }
