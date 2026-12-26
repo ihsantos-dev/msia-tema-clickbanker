@@ -31,7 +31,7 @@ export default function ImageInput({
 }: Props) {
   const isUrl = /^https?:\/\//i.test(value);
   const [tab, setTab] = useState<'upload' | 'url'>('url');
-  const uploading = false;
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [localPreview, setLocalPreview] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
