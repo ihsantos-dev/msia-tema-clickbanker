@@ -4,7 +4,7 @@ import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 
 export default defineConfig({
-    site: process.env.SITE_URL || 'https://example.com',
+    site: process.env.SITE_URL || 'https://clickbanker.ihsantosbitcoin.workers.dev',
     output: 'server',
     // Preserve the previous HTML-aware whitespace behavior during the major upgrade.
     compressHTML: true,
