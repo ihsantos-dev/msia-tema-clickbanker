@@ -11,7 +11,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const db = env.DB;
   if (!db) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {
-    const body = await request.json().catch(() => null) as any;
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).byteLength > 16_384) return json({ error: 'Requisição muito grande.' }, 413);
+    const body = JSON.parse(raw) as any;
     const oldName = typeof body?.oldName === 'string' ? body.oldName.trim() : '';
     const newName = typeof body?.newName === 'string' ? body.newName.trim() : '';
     const newSlug = typeof body?.newSlug === 'string' ? body.newSlug.trim() : slugifyCategory(newName);
