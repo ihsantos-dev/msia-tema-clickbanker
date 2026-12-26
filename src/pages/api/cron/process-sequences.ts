@@ -63,22 +63,41 @@ export const GET: APIRoute = async ({ request, locals }) => {
         const delayDays = Number(sequence.delayDays);
         if (!Number.isFinite(delayDays) || daysSince < delayDays) continue;
 
-        const existing = await db.prepare(
-          'SELECT success FROM email_sequence_sends WHERE subscriber_id = ? AND sequence_key = ?'
-        ).bind(sub.id, String(index)).first<{ success: number }>();
-        if (existing?.success === 1) continue;
+        // Reserva atômica por assinante/sequência para impedir que execuções
+        // concorrentes do Cron enviem o mesmo e-mail ao mesmo tempo.
+        const sequenceKey = String(index);
+        const claim = await db.prepare(
+          "INSERT INTO email_sequence_sends (subscriber_id, sequence_key, sent_at, success, error_message) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), 0, 'processing') ON CONFLICT(subscriber_id, sequence_key) DO NOTHING"
+        ).bind(sub.id, sequenceKey).run();
+        let claimed = Number((claim as any)?.meta?.changes || 0) > 0;
+
+        // Uma tentativa que falhou (ou ficou interrompida) pode ser retomada
+        // após 15 minutos. A atualização condicional também funciona como lock.
+        if (!claimed) {
+          const retry = await db.prepare(
+            "UPDATE email_sequence_sends SET sent_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), error_message='processing' WHERE subscriber_id=? AND sequence_key=? AND success=0 AND sent_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now','-15 minutes')"
+          ).bind(sub.id, sequenceKey).run();
+          claimed = Number((retry as any)?.meta?.changes || 0) > 0;
+        }
+        if (!claimed) continue;
         if (processed >= MAX_SENDS_PER_RUN) break outer;
 
         processed++;
-        const htmlContent = String(sequence.body || '').split('\n')
+        const htmlContent = String(sequence.body || '').split('\\n')
           .map(line => `<p>${line}</p>`).join('');
         const result = await sendTransactionalEmail(
           apiKey, sub.email, String(sequence.subject || ''), htmlContent, senderEmail, senderName,
         );
 
         await db.prepare(
-          "INSERT INTO email_sequence_sends (subscriber_id, sequence_key, sent_at, success, error_message) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), ?, ?) ON CONFLICT(subscriber_id, sequence_key) DO UPDATE SET sent_at = excluded.sent_at, success = excluded.success, error_message = excluded.error_message"
-        ).bind(sub.id, String(index), result.success ? 1 : 0, result.success ? null : result.message).run();
+          "UPDATE email_sequence_sends SET sent_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), success=?, provider_message_id=?, error_message=? WHERE subscriber_id=? AND sequence_key=?"
+        ).bind(
+          result.success ? 1 : 0,
+          (result as any).messageId || null,
+          result.success ? null : result.message,
+          sub.id,
+          sequenceKey,
+        ).run();
 
         if (result.success) sent++;
         else failed++;
