@@ -1,7 +1,8 @@
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 export const prerender = false;
 export const GET: APIRoute = async ({ request, locals }) => {
-  const env = (locals as any).runtime?.env ?? {};
+  const env = cloudflareEnv;
   const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
     .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
   const { validateSession } = await import('../../../lib/auth');
