@@ -211,7 +211,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
     const entries = archiveFiles.filter((entry: any) => entry.name.startsWith('media/')) as any[];
     if (entries.length !== manifest.media.length) return json({ error: 'A quantidade de arquivos R2 não corresponde ao manifesto.' }, 400);
 
-    const mediaItems: Array<{ key: string; size: number; mime: string; bytes: Uint8Array }> = [];
+    const mediaItems: Array<{ key: string; size: number; mime: string; cacheControl: string; bytes: Uint8Array }> = [];
     const listed = new Set<string>();
     let totalMediaBytes = 0;
     for (const item of manifest.media) {
@@ -219,7 +219,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
           !Number.isInteger(item.size) || item.size <= 0 || item.size > 8 * 1024 * 1024 ||
           typeof item.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(item.sha256) ||
           typeof item.etag !== 'string' || item.etag.length > 200 ||
-          typeof item.cacheControl !== 'string' || item.cacheControl.length > 512 ||
+          typeof item.cacheControl !== 'string' || !/^public, max-age=\\d{1,10}, immutable$/.test(item.cacheControl) ||
           !['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes(item.contentType)) {
         return json({ error: 'O manifesto contém metadados de mídia inválidos.' }, 400);
       }
@@ -236,7 +236,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
       if (bytes.byteLength !== item.size || await sha256(bytes) !== item.sha256 || !validImage(bytes, item.contentType)) {
         return json({ error: `O arquivo ${item.key} não passou na validação de imagem.` }, 415);
       }
-      mediaItems.push({ key: item.key, size: item.size, mime: item.contentType, bytes });
+      mediaItems.push({ key: item.key, size: item.size, mime: item.contentType, cacheControl: item.cacheControl, bytes });
     }
     if (entries.some(entry => !listed.has(entry.name.slice('media/'.length)))) {
       return json({ error: 'O ZIP contém mídia que não está declarada no manifesto.' }, 400);
@@ -279,7 +279,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
         continue;
       }
       await media.put(item.key, item.bytes, {
-        httpMetadata: { contentType: item.mime, cacheControl: 'public, max-age=31536000, immutable' },
+        httpMetadata: { contentType: item.mime, cacheControl: item.cacheControl },
       });
       imagesResult.push({ name: item.key, size: item.size, exists, status: exists ? 'overwritten' : 'created' });
     }
