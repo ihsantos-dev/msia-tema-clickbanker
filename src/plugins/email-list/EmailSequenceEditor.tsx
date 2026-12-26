@@ -113,8 +113,8 @@ export default function EmailSequenceEditor() {
         setSendResults(prev => ({ ...prev, [emailItem.id]: undefined as any }));
         try {
             const htmlContent = emailItem.body
-                .split('\n')
-                .map(line => `<p>${line}</p>`)
+                .split('\\n')
+                .map(line => `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')}</p>`)
                 .join('');
             const res = await fetch('/api/admin/plugins/email-list/send-email', {
                 method: 'POST',
