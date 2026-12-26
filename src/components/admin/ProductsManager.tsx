@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Save, AlertCircle, Loader2, Plus, Trash2, Edit2, Package, X, ExternalLink, Star, MousePointerClick, Upload, Link2 } from 'lucide-react';
+import { Save, AlertCircle, Loader2, Plus, Trash2, Edit2, Package, X, ExternalLink, Star, MousePointerClick } from 'lucide-react';
 import { triggerToast } from './CmsToaster';
 import { confirmDialog } from './CmsDialog';
 import { normalizeCategories, type CategoryEntry } from '../../lib/categorySlug';
@@ -61,10 +61,6 @@ export default function ProductsManager() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [temp, setTemp] = useState<Product | null>(null);
-  const [imageTab, setImageTab] = useState<'upload' | 'url'>('upload');
-  const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string>('');
-  const [imageError, setImageError] = useState<string>('');
 
   const loadClicks = async () => {
     try {
@@ -112,42 +108,6 @@ export default function ProductsManager() {
 
   const slugify = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-  const ALLOWED_IMG_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-  const MAX_IMG_SIZE = 500 * 1024; // 500 KB
-
-  const handleImageFile = (file: File) => {
-    setImageError('');
-    if (!ALLOWED_IMG_TYPES.includes(file.type)) {
-      setImageError('Formato inv\u00e1lido. Use JPG, PNG ou WebP.');
-      return;
-    }
-    if (file.size > MAX_IMG_SIZE) {
-      setImageError(`Arquivo muito grande (${(file.size / 1024).toFixed(0)}KB). M\u00e1ximo 500KB. Otimize em tinypng.com ou similar.`);
-      return;
-    }
-    setPendingImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
-  };
-
-  const handleImageInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) handleImageFile(file);
-    e.target.value = ''; // reset pra permitir re-upload mesmo arquivo
-  };
-
-  const handleImageDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const file = e.dataTransfer.files?.[0];
-    if (file) handleImageFile(file);
-  };
-
-  const clearImage = () => {
-    if (temp) setTemp({ ...temp, image: '' });
-    setPendingImageFile(null);
-    setImagePreview('');
-    setImageError('');
-  };
-
   const saveModal = async () => {
     if (!temp) return;
     if (!temp.name.trim()) { triggerToast('Nome é obrigatório', 'error'); return; }
@@ -156,26 +116,6 @@ export default function ProductsManager() {
 
     let finalTemp = { ...temp };
 
-    // Upload de imagem pendente, se houver
-    if (pendingImageFile) {
-      setSaving(true);
-      triggerToast('Enviando imagem...', 'progress', 20);
-      try {
-        const form = new FormData();
-        form.append('file', pendingImageFile);
-        form.append('folder', 'products');
-        form.append('label', finalTemp.slug || 'product');
-        const response = await fetch('/api/admin/media/upload', { method: 'POST', credentials: 'include', body: form });
-        const data = await response.json();
-        if (!response.ok || !data.url) throw new Error(data.error || 'Falha ao enviar imagem para R2.');
-        finalTemp.image = data.url;
-      } catch (err: any) {
-        triggerToast(`Erro no upload: ${err.message}`, 'error');
-        setSaving(false);
-        return;
-      }
-    }
-
     const arr = [...products];
     if (editingIndex === null) arr.unshift({ ...finalTemp, createdAt: new Date().toISOString() });
     else arr[editingIndex] = finalTemp;
@@ -183,9 +123,6 @@ export default function ProductsManager() {
     setIsModalOpen(false);
     setTemp(null);
     setEditingIndex(null);
-    setPendingImageFile(null);
-    setImagePreview('');
-    setImageError('');
     await saveToGithub(arr);
   };
 
@@ -235,7 +172,7 @@ export default function ProductsManager() {
           >
             <MousePointerClick className="w-4 h-4" />
           </button>
-          <button onClick={() => { setTemp({ ...EMPTY_PRODUCT }); setEditingIndex(null); setPendingImageFile(null); setImagePreview(''); setImageError(''); setImageTab('upload'); setIsModalOpen(true); }} disabled={saving}
+          <button onClick={() => { setTemp({ ...EMPTY_PRODUCT }); setEditingIndex(null); setIsModalOpen(true); }} disabled={saving}
             className="bg-ink hover:bg-primary disabled:bg-rule text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 text-sm transition-all">
             <Plus className="w-4 h-4" /> Novo produto
           </button>
@@ -309,7 +246,7 @@ export default function ProductsManager() {
                       <a href={`/go/${p.slug}`} target="_blank" rel="noopener" className="w-8 h-8 bg-elev text-ink-muted rounded-lg inline-flex items-center justify-center hover:bg-border" title="Abrir link">
                         <ExternalLink className="w-4 h-4" />
                       </a>
-                      <button onClick={() => { setTemp({ ...p }); setEditingIndex(idx); setPendingImageFile(null); setImagePreview(''); setImageError(''); setImageTab(p.image && /^https?:/.test(p.image) ? 'url' : 'upload'); setIsModalOpen(true); }} className="w-8 h-8 bg-elev text-ink-muted rounded-lg inline-flex items-center justify-center hover:bg-primary-soft hover:text-primary">
+                      <button onClick={() => { setTemp({ ...p }); setEditingIndex(idx); setIsModalOpen(true); }} className="w-8 h-8 bg-elev text-ink-muted rounded-lg inline-flex items-center justify-center hover:bg-primary-soft hover:text-primary">
                         <Edit2 className="w-4 h-4" />
                       </button>
                       <button onClick={() => removeProduct(idx)} className="w-8 h-8 bg-red-50 text-red-500 rounded-lg inline-flex items-center justify-center hover:bg-red-500 hover:text-white">
@@ -387,107 +324,20 @@ export default function ProductsManager() {
                 <input type="text" value={temp.bestFor || ''} onChange={e => setTemp({ ...temp, bestFor: e.target.value })} className="modal-input" placeholder="Quem já tentou dieta restritiva" />
               </ModalField>
 
-              {/* ===== Imagem do produto ===== */}
-              <div>
-                <label className="block text-[10px] font-bold text-ink-muted uppercase tracking-wider mb-1.5">
-                  Imagem do produto
-                </label>
-                <div className="bg-primary-soft/50 border border-primary-soft rounded-xl p-3 mb-2">
-                  <p className="text-[11px] text-primary font-medium leading-relaxed">
-                    <strong>Recomendado:</strong> 600×400px (proporção 3:2). Formato JPG, PNG ou WebP. Máximo 500KB.
-                  </p>
-                </div>
-
-                {/* Tabs */}
-                <div className="inline-flex p-1 bg-elev rounded-xl mb-3">
-                  <button
-                    type="button"
-                    onClick={() => setImageTab('upload')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${imageTab === 'upload' ? 'bg-white text-primary shadow-sm border border-border' : 'text-ink-muted hover:text-ink-muted'}`}
-                  >
-                    <Upload className="w-3.5 h-3.5" /> Upload
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setImageTab('url')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${imageTab === 'url' ? 'bg-white text-primary shadow-sm border border-border' : 'text-ink-muted hover:text-ink-muted'}`}
-                  >
-                    <Link2 className="w-3.5 h-3.5" /> URL externa
-                  </button>
-                </div>
-
-                {/* Tab content */}
-                {imageTab === 'upload' ? (
-                  <div
-                    onDrop={handleImageDrop}
-                    onDragOver={(e) => e.preventDefault()}
-                    className="relative"
-                  >
-                    <label className="block border-2 border-dashed border-rule hover:border-primary bg-elev hover:bg-primary-soft/30 rounded-xl p-6 cursor-pointer transition-colors text-center">
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/jpg,image/png,image/webp"
-                        onChange={handleImageInputChange}
-                        className="hidden"
-                      />
-                      <Upload className="w-6 h-6 text-ink-faint mx-auto mb-2" />
-                      <p className="text-sm font-medium text-ink-muted">
-                        Clique ou arraste imagem aqui
-                      </p>
-                      <p className="text-[10px] text-ink-faint mt-1 font-mono uppercase">
-                        JPG · PNG · WebP — máx 500KB
-                      </p>
-                    </label>
-                  </div>
-                ) : (
-                  <input
-                    type="url"
-                    value={temp.image || ''}
-                    onChange={e => {
-                      setTemp({ ...temp, image: e.target.value });
-                      setImagePreview(e.target.value);
-                      setPendingImageFile(null);
-                      setImageError('');
-                    }}
-                    className="modal-input font-mono text-xs"
-                    placeholder="https://exemplo.com/imagem-produto.jpg"
-                  />
-                )}
-
-                {imageError && (
-                  <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>{imageError}</span>
+              <ModalField label="Imagem do produto (URL HTTPS)" help="Use uma URL HTTPS pública ou um arquivo estático em /public (ex.: /uploads/products/imagem.webp). Upload direto está desativado sem R2.">
+                <input
+                  type="url"
+                  value={temp.image || ''}
+                  onChange={e => setTemp({ ...temp, image: e.target.value })}
+                  className="modal-input font-mono text-xs"
+                  placeholder="https://exemplo.com/imagem-produto.jpg ou /uploads/products/imagem.webp"
+                />
+                {temp.image && (
+                  <div className="mt-3 aspect-[3/2] w-full max-w-[300px] rounded-lg overflow-hidden bg-elev border border-border">
+                    <img src={temp.image} alt="Prévia da imagem do produto" className="w-full h-full object-cover" />
                   </div>
                 )}
-
-                {/* Preview */}
-                {(imagePreview || temp.image) && !imageError && (
-                  <div className="mt-3 relative group">
-                    <div className="aspect-[3/2] w-full max-w-[300px] rounded-lg overflow-hidden bg-elev border border-border">
-                      <img
-                        src={imagePreview || temp.image}
-                        alt="Preview"
-                        className="w-full h-full object-cover"
-                        onError={() => setImageError('URL inválida ou imagem não carregou.')}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={clearImage}
-                      title="Remover imagem"
-                      className="absolute top-1.5 left-[270px] w-7 h-7 bg-red-500 hover:bg-red-600 text-white rounded-full flex items-center justify-center shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                    {pendingImageFile && (
-                      <p className="text-[10px] text-primary font-bold uppercase mt-2">
-                        ⬆ Upload pendente — vai ser enviado ao salvar
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
+              </ModalField>
 
               {/* Pros / cons — lista item a item */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
