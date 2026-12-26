@@ -1,0 +1,54 @@
+name: Reconcile Astro 7 with current Workers AI
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - chore/astro7-cloudflare-cf-migration
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reconcile-astro7-ai
+  cancel-in-progress: true
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Astro 7 branch
+        uses: actions/checkout@v4
+        with:
+          ref: chore/astro7-cloudflare-cf-migration
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Fetch current Workers AI branch
+        run: git fetch origin feat/cloudflare-workers-ai-content
+
+      - name: Inspect merge conflicts without changing remote branches
+        run: |
+          set +e
+          git merge --no-commit --no-ff origin/feat/cloudflare-workers-ai-content
+          result=$?
+          if [ "$result" -ne 0 ]; then
+            echo "Merge conflicts detected; no remote branch was changed."
+            git diff --name-only --diff-filter=U | tee /tmp/merge-conflicts.txt
+            git merge --abort
+            if [ -s /tmp/merge-conflicts.txt ]; then
+              exit 2
+            fi
+          fi
+          echo "No content conflicts detected."
+
+      - name: Validate Astro 7 branch independently
+        if: success()
+        run: |
+          npm ci --no-audit --no-fund --legacy-peer-deps
+          npm run build
