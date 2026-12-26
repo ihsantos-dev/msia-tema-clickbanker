@@ -109,13 +109,11 @@ export default function BackupManager({ siteName }: { siteName: string }) {
       const data: PreviewResult = await res.json();
       setPreview(data);
       const tableStats = Object.values(data.tables || {});
-      const created = tableStats.reduce((n, x) => n + (x.created || 0), 0) + data.images.filter(x => x.status === 'created').length;
-      const overw = tableStats.reduce((n, x) => n + (x.overwritten || 0), 0) + data.images.filter(x => x.status === 'overwritten').length;
+      const applied = tableStats.reduce((n, x) => n + (x.applied || 0), 0) + data.images.filter(x => x.status === 'created' || x.status === 'overwritten').length;
       const skipped = tableStats.reduce((n, x) => n + (x.skipped || 0), 0) + data.images.filter(x => x.status === 'skipped').length;
       const errors = [...data.posts, ...data.images].filter(x => x.status === 'error').length;
       const msg = [
-        created > 0 && `${created} criados`,
-        overw > 0 && `${overw} sobrescritos`,
+        applied > 0 && `${applied} aplicados`,
         skipped > 0 && `${skipped} pulados`,
         errors > 0 && `${errors} erros`,
       ].filter(Boolean).join(' · ');
@@ -239,8 +237,8 @@ Selecionar .zip
                   </h2>
                   {preview.manifest && (
                     <p className="text-xs text-ink-muted mt-1 font-mono">
-                      origem: <span className="text-ink">{preview.manifest.source_site || '?'}</span>
-                      {' · '}exportado em: <span className="text-ink">{preview.manifest.exported_at?.slice(0, 10) || '?'}</span>
+                      formato: <span className="text-ink">v{preview.manifest.version || '?'}</span>
+                      {' · '}exportado em: <span className="text-ink">{preview.manifest.exportedAt?.slice(0, 10) || '?'}</span>
                     </p>
                   )}
                 </div>
