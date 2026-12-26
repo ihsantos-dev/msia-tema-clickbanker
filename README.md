@@ -14,7 +14,7 @@ O projeto está em migração do Vercel para Cloudflare Workers. Consulte [CLOUD
 - React 18 + Tailwind 3
 - Painel administrativo em `/admin`
 - D1 para dados operacionais e CMS
-- R2 para uploads
+- Imagens por URLs HTTPS externas ou arquivos estáticos em `/public` (sem R2)
 - Workers AI para geração de rascunhos
 - Secrets do Worker para credenciais privadas
 - Cron Triggers para tarefas agendadas
@@ -30,7 +30,7 @@ A CI atual usa `npm ci` e valida o build Astro e o bundle Cloudflare. Para repro
 - Nunca commitar tokens, chaves de API, service-account JSON, leads ou histórico de envios.
 - Não usar arquivos JSON versionados como banco de dados de dados pessoais.
 - Não migrar dados reais de clientes sem revisão e autorização.
-- Não executar deploy de produção antes de validar configuração, autenticação, banco, uploads e tarefas agendadas.
+- Não executar deploy de produção antes de validar configuração, autenticação, banco, mídia externa/estática e tarefas agendadas.
 - Não preencher IDs ou credenciais de infraestrutura com valores fictícios.
 
 ## Plugins
