@@ -8,7 +8,7 @@ Este documento registra a preparação do ambiente Cloudflare sem ativar serviç
 - Subdomínio workers.dev confirmado na conta: `ihsantosbitcoin.workers.dev`.
 - URL planejada para o Worker: `https://clickbanker.ihsantosbitcoin.workers.dev`. **Ainda não está ativa**, pois o Worker `clickbanker` não foi publicado.
 - D1 `clickbanker-db` criado com ID `49dfbd55-83d5-4e9c-b855-5369f89fb0cb`; banco remoto ainda vazio e sem migrações aplicadas.
-- R2 não foi provisionado. A decisão atual é manter o projeto sem R2 para respeitar a meta de operar no plano gratuito; o código ainda tem dependências obrigatórias de mídia que precisam ser adaptadas antes do deploy.
+- R2 não foi provisionado. A decisão atual é manter o projeto sem R2: binding removido do Wrangler, upload desativado, rota antiga `/media/*` desativada e backup/restauração D1-only v4 implementados. Mídia externa e arquivos estáticos não são copiados pelo backup.
 - Workers AI está declarado no Wrangler com binding `AI` e modelo `@cf/google/gemma-4-26b-a4b-it`; disponibilidade e cotas devem ser confirmadas na conta antes de uso real.
 - `wrangler.jsonc` já contém a URL planejada acima em `SITE_URL`; ela não deve ser tratada como endereço ativo até o Worker existir.
 - Nenhum Worker foi publicado e nenhum dado real foi importado.
@@ -17,9 +17,9 @@ Este documento registra a preparação do ambiente Cloudflare sem ativar serviç
 ## Bloqueios atuais
 
 - [ ] Adaptar uploads e entrega de mídia para um modo sem R2. A interface já aceita URLs externas, mas o endpoint de upload e a rota pública `/media/*` ainda dependem de `MEDIA`.
-- [ ] Adaptar exportação/importação para backup D1 sem R2, deixando explícito que arquivos de mídia externos não são incluídos. Não chamar esse modo de backup completo.
-- [ ] Revisar os componentes e fluxos que dependem de uploads (CMS, produtos, autores, logo/favicon e imagens de landing pages) e oferecer alternativa clara por URL ou arquivos estáticos.
-- [ ] Executar build e testes após as adaptações; não remover apenas o binding R2 do Wrangler sem alterar os fluxos dependentes.
+- [x] Exportação e restauração D1-only implementadas no formato v4; imagens externas e arquivos estáticos não são incluídos.
+- [ ] Revisar visualmente todos os campos de imagem do CMS e testar URLs externas/arquivos estáticos em artigos, produtos, autores, logo/favicon e landing pages.
+- [ ] Confirmar CI e testes funcionais das rotas D1-only antes de considerar o ambiente pronto.
 - [ ] Confirmar inventário e estratégia de preservação dos dados da hospedagem anterior, incluindo Brevo. Não assumir que arquivos JSON vazios significam ausência de dados.
 - [ ] Confirmar quais integrações opcionais serão usadas: Brevo, Amazon PA-API e Google Search Console.
 - [ ] Gerar os segredos administrativos novos, de forma independente e segura, fora do Git.
@@ -34,7 +34,7 @@ Este documento registra a preparação do ambiente Cloudflare sem ativar serviç
 | Worker secret | `CRON_SECRET` | Obrigatório para autenticar a chamada do Cron. |
 | Worker binding | `DB` | D1 `clickbanker-db`, ID já declarado; remoto ainda vazio. |
 | Worker binding | `AI` | Workers AI; modelo configurado por `AI_TEXT_MODEL`. |
-| Worker binding | `MEDIA` | R2 `clickbanker-uploads`; não provisionar. Remover a dependência no código antes do deploy. |
+| Mídia | R2 | Não utilizado; upload R2 desativado. Usar URLs HTTPS externas ou `/public`. |
 | Integração opcional | `BREVO_API_KEY` | Configurar como Secret apenas se Brevo for usado. |
 | Integração opcional | `AMAZON_ACCESS_KEY`, `AMAZON_SECRET_KEY` | Somente se a importação PA-API for usada. |
 | Integração opcional | `GSC_SERVICE_ACCOUNT_JSON` | Somente se Search Console for usado. |
