@@ -1,3 +1,4 @@
+import { env as cloudflareEnv } from 'cloudflare:workers';
 /**
  * API Route: /api/admin/plugins/redirects/test
  *
@@ -28,8 +29,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     }
 
     try {
-        const runtime = (locals as any).runtime;
-        const env = (runtime?.env ?? {}) as RuntimeEnv;
+        const env = cloudflareEnv as unknown as RuntimeEnv;
         const configuredOrigin = env.SITE_URL || url.origin;
         const origin = new URL(configuredOrigin).origin;
         const testUrl = new URL(path, origin);
