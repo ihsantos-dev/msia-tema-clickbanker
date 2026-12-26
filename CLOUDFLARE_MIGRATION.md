@@ -11,7 +11,7 @@ Este documento descreve a implementação atual da branch `feat/cloudflare-worke
 - **Imagens externas:** URLs HTTPS públicas, validadas antes de salvar; não são baixadas nem copiadas pelo sistema.
 - **Sem R2:** nenhum bucket é necessário ou provisionado nesta configuração. Upload administrativo retorna HTTP 410 e a antiga rota `/media/*` retorna HTTP 404.
 - **Secrets do Worker:** `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET` e `CRON_SECRET` são necessários para as funções administrativas e agendadas. Nunca versionar seus valores.
-- **Cron Triggers:** a fila de sequências é processada a cada 15 minutos. Cada execução limita-se a três envios para respeitar a janela de execução do Cron no plano gratuito; a mesma combinação assinante/sequência reutiliza uma chave de idempotência da Brevo. Falhas ambíguas (timeout/5xx) ficam marcadas para reconciliação e não são repetidas automaticamente.
+- **Cron Triggers:** a fila de sequências é processada a cada 15 minutos. Cada execução limita-se a três envios para respeitar a janela de execução do Cron no plano gratuito; a mesma combinação assinante/sequência reutiliza uma chave de idempotência da Brevo. Falhas ambíguas (timeout/5xx) ficam marcadas para reconciliação; erros permanentes não são repetidos automaticamente e respostas 429 podem ser tentadas novamente.
 
 ## Recursos implementados
 
