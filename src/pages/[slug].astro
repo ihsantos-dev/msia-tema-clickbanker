@@ -1,4 +1,5 @@
 ---
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { getCollection } from 'astro:content';
 import { readData } from '../lib/readData';
@@ -6,7 +7,7 @@ import { sanitizeHtml } from '../lib/sanitizeHtml';
 import { colorForCategory } from '../lib/categoryColors';
 import { normalizeCategories, getCategorySlug } from '../lib/categorySlug';
 
-const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+const runtimeEnv = cloudflareEnv;
 let rawCategories: any = readData('categories.json', []);
 if (runtimeEnv.DB) {
   try {
