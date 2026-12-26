@@ -176,14 +176,16 @@ export default function AdminNav({ activeSection = '', extraItems = [] }: AdminN
                     <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span className="text-sm font-medium">Ver site</span>
                 </a>
-                <a
-                    href="/api/admin/logout"
-                    aria-label="Sair do painel"
-                    className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded text-ink-muted hover:text-red-700 hover:bg-red-50 transition-colors"
-                >
-                    <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span className="text-sm font-medium">Sair</span>
-                </a>
+                <form method="POST" action="/api/admin/logout">
+                    <button
+                        type="submit"
+                        aria-label="Sair do painel"
+                        className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded text-ink-muted hover:text-red-700 hover:bg-red-50 transition-colors"
+                    >
+                        <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span className="text-sm font-medium">Sair</span>
+                    </button>
+                </form>
             </div>
         </aside>
     );
