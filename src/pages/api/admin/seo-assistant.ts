@@ -46,9 +46,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     try { body = JSON.parse(raw) as Record<string, unknown>; } catch { return json({ success: false, error: 'JSON inválido.' }, 400); }
     const topic = typeof body.topic === 'string' ? body.topic.trim() : '';
     const audience = typeof body.audience === 'string' ? body.audience.trim() : '';
+    const keyword = typeof body.keyword === 'string' ? body.keyword.trim() : '';
     const intents = ['informacional', 'comercial', 'transacional'];
     const intent = typeof body.intent === 'string' && intents.includes(body.intent) ? body.intent : 'informacional';
-    if (!topic || topic.length > 180 || audience.length > 120) return json({ success: false, error: 'Informe um assunto válido (até 180 caracteres) e público de até 120 caracteres.' }, 400);
+    if (!topic || topic.length > 180 || audience.length > 120 || keyword.length > 100) return json({ success: false, error: 'Informe um assunto válido (até 180 caracteres) e público de até 120 caracteres.' }, 400);
     const model = typeof env.AI_TEXT_MODEL === 'string' && env.AI_TEXT_MODEL.trim() ? env.AI_TEXT_MODEL.trim() : DEFAULT_MODEL;
     const prompt = [
       'Crie um briefing SEO editorial em português do Brasil, claro e prático.',
@@ -58,6 +59,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       'Inclua: palavra-chave principal sugerida; 6 palavras-chave secundárias e variações semânticas; intenção de busca; 3 títulos; meta description (até 155 caracteres); slug; estrutura H1/H2/H3; 5 perguntas frequentes; ideias de links internos por tema; checklist de qualidade e conversão sem promessas enganosas.',
       'Evite repetição artificial de palavras-chave e priorize resolver a dúvida do leitor.',
       'Assunto: ' + topic,
+      'Palavra-chave principal informada pelo usuário: ' + (keyword || 'sugerir a mais adequada'),
       'Público-alvo: ' + (audience || 'não especificado'),
       'Objetivo: ' + intent,
     ].join('\n');
