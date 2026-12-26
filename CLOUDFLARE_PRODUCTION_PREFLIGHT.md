@@ -19,7 +19,8 @@ Este documento registra a preparação do ambiente Cloudflare sem ativar serviç
 - [x] Adaptar os campos de imagem do editor de artigos, logo/favicon, autores, produtos e landing pages para URL HTTPS ou assets em `/public`; uploads diretos foram removidos/desativados.
 - [x] Exportação e restauração D1-only implementadas no formato v4; imagens externas e arquivos estáticos não são incluídos.
 - [ ] Fazer revisão visual e testes funcionais de imagens externas e assets `/public` no Worker real, depois de configurar o ambiente.
-- [ ] Confirmar CI e testes funcionais das rotas D1-only antes de considerar o ambiente pronto.
+- [x] CI automatizado aprovado no HEAD `95e351e26ff05deb0e709a8eb17ab13d520342cd`, run [52000797784](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52000797784): migrations D1 locais, smoke test, backup v4 D1-only e rejeição de backups legados, sanitizador HTML, build Astro e bundle Cloudflare.
+- [ ] Executar testes funcionais das rotas no Worker real antes de considerar o ambiente pronto.
 - [ ] Confirmar inventário e estratégia de preservação dos dados da hospedagem anterior, incluindo Brevo. Não assumir que arquivos JSON vazios significam ausência de dados.
 - [ ] Confirmar quais integrações opcionais serão usadas: Brevo, Amazon PA-API e Google Search Console.
 - [ ] Gerar os segredos administrativos novos, de forma independente e segura, fora do Git.
@@ -60,9 +61,9 @@ Conferir visualmente que a conta e o banco correspondem ao ClickBanker. Não exe
 - Manter imagens em `public/` e URLs HTTPS externas. O backup D1-only v4 não copia esses arquivos nem baixa imagens externas.
 - Upload administrativo desativado com resposta HTTP 410; rota pública antiga `/media/*` retorna 404. Imagens legadas que apontam para `/media/...` não funcionarão neste modo e exigem inventário/migração deliberada antes de qualquer corte.
 - Editor de artigos: capa por URL/caminho `/public`; imagens inline inseridas por URL; imagens `data:image/...;base64` são recusadas ao salvar para evitar gravar blobs grandes no D1.
-- Logo/favicon, avatares de depoimentos, produtos e autores usam URLs externas ou assets estáticos, sem upload direto.
-- Importador WordPress não baixa nem armazena imagens: preserva URLs HTTPS externas seguras no conteúdo e na capa; imagens não são incluídas no backup.
-- Não provisionar R2 nem restaurar backups antigos v2/v3 que dependam de objetos R2 sem planejar previamente a compatibilidade.
+- Logo/favicon, imagens de artigos, produtos ClickBank e afiliados, autores, avatares de landing pages, imagens sociais de Sobre/Contato e galeria do Instagram usam URLs HTTPS ou assets estáticos seguros, sem upload direto.
+- Importador WordPress não baixa nem armazena imagens: preserva URLs HTTPS externas seguras no conteúdo e na capa; imagens não são incluídas no backup. A contagem exibida refere-se a imagens de capa externas preservadas.
+- Restauração aceita somente backup D1-only v4. A API rejeita backups legados v2/v3 com HTTP 410 porque dependem de mídia R2; não há importação parcial silenciosa.
 - Confirmar no CI o build e os testes após estas mudanças. O CI anterior do commit `7b43a9b558b4ab0251a1d6940469f1b2cf9cd9c2` passou no run `51999171703`; as alterações mais recentes ainda precisam de validação.
 
 
