@@ -26,7 +26,8 @@ function validPost(p: any) {
       !p.title.trim() || p.title.length > 240 || typeof p.content !== 'string' ||
       !p.content.trim() || p.content.length > 500000) return false;
   const date = new Date(p.pubDate);
-  return Number.isFinite(date.getTime()) &&
+  const updatedDate = p.updatedDate === undefined || p.updatedDate === null || p.updatedDate === '' ? null : new Date(p.updatedDate);
+  return Number.isFinite(date.getTime()) && (!updatedDate || Number.isFinite(updatedDate.getTime())) &&
     (p.description === undefined || (typeof p.description === 'string' && p.description.length <= 2000)) &&
     (p.heroImage === undefined || (typeof p.heroImage === 'string' && p.heroImage.length <= 2048)) &&
     (p.category === undefined || (typeof p.category === 'string' && p.category.length <= 160)) &&
@@ -52,7 +53,9 @@ export const POST: APIRoute = async ({ locals, request }) => {
     if (manifestSize <= 0 || manifestSize > 50 * 1024 * 1024) return json({ error: 'O conteúdo do manifesto excede 50 MB.' }, 413);
     const manifest = JSON.parse(await manifestFile.async('string'));
     if (manifest?.version !== 2 || !Array.isArray(manifest.posts) || manifest.posts.length > 1000 ||
-        !manifest.posts.every(validPost)) return json({ error: 'Formato de backup não suportado ou artigos inválidos.' }, 400);
+        !manifest.posts.every(validPost) || new Set(manifest.posts.map((post: any) => post.slug)).size !== manifest.posts.length) {
+      return json({ error: 'Formato de backup não suportado, artigos inválidos ou slugs duplicados.' }, 400);
+    }
 
     const entries = Object.values(zip.files).filter((entry: any) => !entry.dir && entry.name.startsWith('media/'));
     if (entries.length > 1000) return json({ error: 'O backup contém imagens demais.' }, 413);
