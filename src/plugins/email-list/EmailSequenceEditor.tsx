@@ -165,7 +165,7 @@ export default function EmailSequenceEditor() {
                 <div>
                     <p className="font-bold text-violet-800 text-sm">Sequência automática</p>
                     <p className="text-violet-700 text-xs mt-0.5 leading-relaxed">
-                        Emails processados a cada 15 minutos, com até 3 envios por execução. Entregas incertas não são reenviadas automaticamente; confira o histórico da Brevo antes de tentar novamente.
+                        Emails processados a cada 15 minutos, com até 3 envios por execução (até 288 por dia). Entregas incertas não são reenviadas automaticamente; confira o histórico da Brevo antes de tentar novamente.
                         {lastRunAt && (
                             <> Última execução: <span className="font-semibold">{new Date(lastRunAt).toLocaleString('pt-BR')}</span>.</>
                         )}
