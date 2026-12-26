@@ -211,12 +211,16 @@ export const POST: APIRoute = async ({ locals, request }) => {
       for (let offset = 0; offset < statements.length; offset += 50) await db.batch(statements.slice(offset, offset + 50));
       return json({ manifest: { version: 2, exportedAt: manifest.exportedAt || null, applied: true }, posts: postsResult, images: imagesResult, total_size: totalSize + postBytes, applied: true });
     }
-    if (manifest?.version !== 3) return json({ error: 'Versão de backup não suportada.' }, 400);
+    if (manifest?.version !== 3 || manifest.schemaVersion !== '0004_admin_login_rate_limit') return json({ error: 'Versão de backup ou esquema D1 não suportado.' }, 400);
     if (typeof manifest.databaseSha256 !== 'string' || await sha256(new TextEncoder().encode(JSON.stringify(manifest.database))) !== manifest.databaseSha256) {
       return json({ error: 'A verificação SHA-256 dos dados D1 falhou. O backup pode estar corrompido.' }, 400);
     }
     const checked = validateDatabase(manifest.database);
     if (!checked.ok || !checked.rows) return json({ error: checked.error || 'Dados D1 inválidos.' }, 400);
+    if (!isRecord(manifest.counts) || !isRecord(manifest.counts.tables) ||
+        (Object.keys(TABLES) as string[]).some(table => manifest.counts.tables[table] !== checked.rows![table].length)) {
+      return json({ error: 'As contagens do manifesto não correspondem aos dados D1.' }, 400);
+    }
 
     if (!Array.isArray(manifest.media) || manifest.media.length > MAX_MEDIA_OBJECTS) {
       return json({ error: 'A lista de arquivos R2 é inválida ou excede 1.000 objetos.' }, 413);
