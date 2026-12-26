@@ -6,7 +6,6 @@ export const prerender = false;
 const MAX_ROWS_PER_TABLE = 10_000;
 const MAX_DATABASE_BYTES = 20 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
-const MEDIA_PREFIXES = ['blog/', 'images/', 'products/', 'avatars/', 'site/'];
 
 // Apenas tabelas de negócio. Rate limits e tentativas de login são efêmeros
 // e não são necessários para recuperar o conteúdo/funcionamento do site.
@@ -42,11 +41,6 @@ async function sha256(bytes: ArrayBuffer | Uint8Array) {
   return Array.from(new Uint8Array(digest)).map(value => value.toString(16).padStart(2, '0')).join('');
 }
 
-function safeMediaKey(key: string) {
-  const parts = key.split('/');
-  return MEDIA_PREFIXES.some(prefix => key.startsWith(prefix)) &&
-    parts.every(part => !!part && part !== '.' && part !== '..' && /^[a-zA-Z0-9._-]+$/.test(part));
-}
 
 export const GET: APIRoute = async ({ locals, url }) => {
   const env = (locals as any).runtime?.env ?? {};
@@ -76,8 +70,6 @@ export const GET: APIRoute = async ({ locals, url }) => {
     }
 
     // Backup D1-only: mídia externa/estática não é copiada nem incluída.
-    const objects: Array<{ key: string; size: number; contentType: string; etag: string; cacheControl: string; sha256: string }> = [];
-
     const zip = new JSZip();
     zip.file('manifest.json', JSON.stringify({
       version: 4,
@@ -86,16 +78,14 @@ export const GET: APIRoute = async ({ locals, url }) => {
       scope: { tables: [...TABLES], mediaIncluded: false },
       counts: {
         tables: Object.fromEntries(Object.entries(database).map(([table, rows]) => [table, rows.length])),
-        mediaByPrefix: Object.fromEntries(MEDIA_PREFIXES.map(prefix => [prefix.slice(0, -1), objects.filter(item => item.key.startsWith(prefix)).length])),
+        mediaIncluded: false,
       },
       database,
       databaseSha256: await sha256(new TextEncoder().encode(JSON.stringify(database))),
       redactedSettings,
-      media: objects,
+      media: [],
       exclusions: ['imagens e arquivos de mídia (não incluídos neste backup D1-only)', 'admin_login_attempts', 'subscribe_rate_limits', 'Cloudflare Worker secrets'],
     }));
-
-    const actualMediaBytes = 0;
 
     const archive = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 5 } });
     if (archive.byteLength > MAX_ARCHIVE_BYTES) {
