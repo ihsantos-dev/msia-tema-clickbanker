@@ -106,7 +106,7 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 - As definições de sequências e configurações públicas do remetente já são lidas do D1; a chave Brevo permanece em Secret. Os JSON versionados são apenas fallback inicial.
 - O handler `scheduled` e o Cron `0 8 * * *` já estão declarados no Worker; `CRON_SECRET`, D1 e Brevo precisam estar provisionados antes de ativar em produção.
 - API genérica `/api/admin/github` desativada (HTTP 410); as telas migradas usam endpoints tipados D1/R2.
-- Backup ZIP foi reimplementado no formato v2: exporta artigos do D1 e imagens referenciadas do R2; a importação valida manifesto, caminhos, formatos, tamanhos e conflitos antes de gravar em D1/R2. O painel de backup voltou a ficar ativo.
+- Backup ZIP editorial v2 permanece aceito para importação. O formato v3 exporta as tabelas operacionais D1 e todos os objetos R2 das pastas permitidas, com checksums SHA-256, sanitização de configurações e prévia de restauração; veja os limites e ressalvas abaixo.
 - Importador WordPress: parser XML continua no navegador; API importa categorias/autores em `app_settings`, posts em `blog_posts` e até quatro imagens por lote para R2 quando a origem permite (8 MB por imagem e 30 MB por lote). URLs de imagem que não podem ser baixadas permanecem externas; hosts locais/IPs, redirects e formatos não permitidos são rejeitados.
 - Configuração `vercel.json` removida após migrar o cron para Cloudflare Scheduled Handler e o rewrite de busca para middleware Astro. O deploy manual via Vercel foi removido; o pipeline de GitHub Actions é o provedor de build/deploy planejado. O painel informa onde acompanhar as Actions; o endpoint de deploy não aciona mais hooks Vercel.
 - Os módulos utilitários antigos `src/lib/repoIo.ts`, `src/lib/adminApi.ts`, `src/plugins/_server.ts` e o importador WordPress legado baseado em filesystem/GitHub foram removidos. O painel Search Console usa D1 + Secret Cloudflare; a assinatura JWT foi migrada para Web Crypto.
@@ -185,7 +185,7 @@ A senha e a chave de assinatura são independentes: `ADMIN_PASSWORD` autentica o
 
 ## Preservação e migração de dados — checklist obrigatório
 
-- O backup ZIP v2 é **somente editorial**: contém artigos do D1 e imagens referenciadas no R2. Não inclui produtos ClickBank, catálogo afiliado, landing pages, leads, histórico de e-mails, sequências, redirects ou configurações. Não usar esse ZIP como backup integral do site.
+- O ZIP editorial v2 continua sendo somente editorial. O novo formato v3 é o backup integral operacional: inclui tabelas D1 e objetos R2 permitidos. Não inclui secrets Cloudflare, sessões nem tabelas temporárias de rate limit.
 - O importador WordPress envia lotes de até 10 artigos; a API limita cada requisição a 6 MB por leitura em streaming. Até quatro imagens distintas por lote são copiadas ao R2, com limite de 8 MB por imagem e 30 MB acumulados. Erros por artigo são devolvidos no relatório, e registros já existentes são ignorados.
 - A importação de backup ZIP limita a requisição multipart a 26 MB por leitura em streaming, o arquivo ZIP a 25 MB, o manifesto a 50 MB, artigos/imagens a 1.000 cada, conteúdo editorial a 20 MB e o conjunto descompactado a 50 MB. Entradas fora de `manifest.json` e `media/`, caminhos inválidos e tipos de imagem não permitidos são rejeitados.
 - Os arquivos `src/data/products.json` e `src/data/landingPages.json` foram esvaziados no commit de 25/12/2026 para remover produtos e landing pages demonstrativos não verificados. Isso não comprova que o ambiente Vercel/produção esteja vazio; não substituir dados operacionais reais por esses arquivos.
@@ -193,43 +193,38 @@ A senha e a chave de assinatura são independentes: `ADMIN_PASSWORD` autentica o
 - Antes do corte, gerar inventário e export seguro dos dados existentes na origem: produtos, landing pages, posts, categorias/autores, configurações, redirects e ativos de mídia. Para leads e histórico de e-mails, definir separadamente se devem ser migrados e como proteger/descartar cópias antigas. Conferir contagens e amostras após importar para D1/R2; manter a origem intacta até a validação final.
 
 
-## Especificação do backup integral (próxima etapa de implementação)
+## Backup integral D1/R2 — formato v3
 
-O backup editorial v2 existente não deve ser chamado de backup integral. A próxima versão operacional será separada e identificada como **backup integral v1**, para não quebrar a compatibilidade do ZIP editorial atual.
+O painel de backup agora exporta o formato **v3** e restaura esse formato após prévia. O formato editorial v2 continua aceito para importação, preservando compatibilidade com arquivos antigos.
 
-### Conteúdo que deverá ser preservado
+### Conteúdo incluído
 
-- **D1 — conteúdo e operação:** `products`, `landing_pages`, `clicks`, `subscribers`, `email_sequence_sends`, `app_settings`, `redirects`, `blog_posts` e `affiliate_products`.
-- **R2 — mídia:** todos os objetos pertencentes às pastas permitidas `blog/`, `images/`, `products/`, `avatars/` e `site/`, não apenas imagens referenciadas por artigos. O inventário deve percorrer todas as páginas do cursor R2 e registrar chave, tamanho, MIME, ETag e metadados HTTP.
-- **Manifesto:** versão do formato, data UTC, versão das migrações, contagens por tabela e por pasta, tamanho total, lista de objetos e hashes SHA-256 dos arquivos incluídos. A restauração deve verificar hashes antes de gravar.
+- **D1:** `products`, `affiliate_products`, `landing_pages`, `subscribers`, `email_sequence_sends`, `app_settings`, `redirects`, `clicks` e `blog_posts`.
+- **R2:** todos os objetos das pastas permitidas `blog/`, `images/`, `products/`, `avatars/` e `site/`, percorrendo a paginação do bucket.
+- **Manifesto:** versão, data UTC, versão de esquema, contagens por tabela, inventário R2, tamanho, ETag/cache-control e SHA-256 dos dados D1 e de cada arquivo R2.
+- **Segredos:** nunca exporta variáveis/Secrets do Worker, cookies, sessões, hashes de IP, `subscribe_rate_limits` ou `admin_login_attempts`. `app_settings` é sanitizada recursivamente para remover propriedades com nomes sensíveis; configurações inválidas ou com padrões conhecidos de credenciais são omitidas.
 
-### O que nunca deve entrar no arquivo
+### Proteção e restauração
 
-- Secrets e variáveis de ambiente: `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, `CRON_SECRET`, `BREVO_API_KEY`, credenciais Google, Amazon e quaisquer tokens.
-- Cookies, sessões, hashes de IP, rate limits e tentativas de login (`subscribe_rate_limits` e `admin_login_attempts`).
-- Arquivos de configuração local, logs do Worker ou credenciais de provedores.
-- Valores secretos eventualmente encontrados em configurações legadas. `app_settings` deve ser exportada por allowlist de chaves funcionais e passar por sanitização recursiva de campos com nomes como `password`, `secret`, `token`, `apiKey`, `privateKey` e equivalentes. Se uma configuração não puder ser sanitizada com segurança, ela deve ser omitida e registrada no relatório, nunca exportada integralmente por padrão.
+- A exportação exige confirmação na interface, avisa que o arquivo contém dados pessoais (incluindo e-mails de inscritos) e usa `Cache-Control: no-store`. O ZIP deve ser guardado em local privado e não deve ser enviado pelo chat ou commitado no GitHub.
+- A restauração começa em prévia, sem gravar dados. Exibe contagens de tabelas, registros já existentes no destino, arquivos R2 e tamanhos. O padrão é **pular conflitos**; sobrescrever exige escolha explícita.
+- A importação valida versão, esquema, colunas, chaves, caminhos, MIME, tamanhos, limites e hashes antes de iniciar a gravação. O checksum SHA-256 dos dados D1 e de cada arquivo R2 é conferido.
+- Produtos e inscritos são restaurados antes das landing pages e do histórico de envios. Eventos de cliques e envios recebem IDs locais novos; as chaves de negócio são preservadas. Se um e-mail de inscrito já existir associado a outro ID, a restauração é interrompida para evitar associar histórico à pessoa errada.
+- D1 é aplicado em batches de até 50 statements; R2 é gravado antes de D1 para evitar novas referências a arquivos ausentes. D1 e R2 não compartilham transação: uma falha durante a aplicação pode deixar arquivos R2 órfãos ou dados D1 parcialmente aplicados. A operação é retomável com o mesmo arquivo e a mesma política, mas não há rollback global.
+- O backup v2 continua importável e mantém seu escopo editorial; o novo formato v3 não reutiliza o manifesto v2.
 
-### Proteção dos dados pessoais
+### Limites atuais do formato v3
 
-A tabela `subscribers` contém e-mails e outros dados de contato. O backup integral será uma operação administrativa autenticada, com `Cache-Control: no-store`, sem links públicos ou cópias no GitHub. A interface deverá avisar que o arquivo contém dados pessoais e exigir confirmação explícita antes de exportar. A cópia baixada deverá ser armazenada pelo administrador em local privado e protegida; não enviar esse arquivo pelo chat.
+- Até 10.000 linhas por tabela e 20 MB de dados D1.
+- Até 1.000 objetos R2, 8 MB por objeto e 30 MB somados.
+- ZIP de até 25 MB, requisição multipart de até 26 MB e manifesto de até 50 MB.
+- Se qualquer limite for excedido, a exportação/importação falha explicitamente; não gera uma cópia truncada.
 
-### Restauração segura
+### Ressalvas antes de produção
 
-1. A restauração começa em **prévia**, sem escrever no D1 ou R2. Mostra versão, contagens, registros novos/existentes, conflitos, objetos ausentes e tamanho estimado.
-2. O modo padrão é **não sobrescrever**. Registros existentes são preservados; qualquer opção de substituir dados precisa ser escolhida explicitamente e exibida por tabela.
-3. Antes da aplicação, validar versão, esquema, nomes de tabela, colunas permitidas, tipos, limites, slugs, chaves R2, MIME, tamanhos e todos os hashes. Rejeitar entradas extras, caminhos com `..`, barras invertidas, nomes de arquivo não permitidos e arquivos executáveis.
-4. Aplicar dados em ordem compatível com as chaves estrangeiras: produtos antes de landing pages; inscritos antes do histórico de envios. Usar batches D1 limitados e operações idempotentes. Não apagar tabelas inteiras como atalho de restauração.
-5. Restaurar mídia para R2 apenas depois da validação integral; manter relatório de cada objeto e de cada linha D1 criada, ignorada ou atualizada.
-6. Se ocorrer falha parcial, interromper e mostrar exatamente o que foi aplicado. Não alegar rollback global: D1 e R2 não compartilham uma transação distribuída. A restauração deve ser retomável e produzir relatório de reconciliação.
-7. Nunca restaurar Secrets, rate limits, sessões ou tentativas de login. As credenciais do ambiente de destino são configuradas separadamente no Cloudflare.
+- A exportação consulta D1 e pagina R2 sequencialmente; ainda não existe um bloqueio global de manutenção em todas as rotas mutáveis. Para um backup consistente, pausar temporariamente alterações administrativas e o Cron durante a exportação.
+- CI valida migrações locais, build Astro e bundle Cloudflare, mas não substitui teste funcional com D1/R2 reais. Antes de usar dados reais, testar exportação, prévia, restauração, hashes, contagens e conflitos em recursos descartáveis.
+- O backup inclui dados pessoais de inscritos. Restringir o acesso ao painel e proteger o arquivo baixado.
+- Não usar a implementação para arquivos acima dos limites; uma próxima etapa poderá dividir exportações maiores em partes.
 
-### Consistência e limites
-
-- Antes de exportar, pausar operações administrativas de escrita e o Cron, ou implementar um bloqueio de manutenção compartilhado por todas as rotas mutáveis. Sem isso, consultas sequenciais a D1 e paginação R2 podem capturar momentos diferentes.
-- A exportação deve ser limitada por número de linhas, quantidade de objetos, tamanho total e tempo de execução; se exceder os limites, falhar explicitamente e orientar exportação em lotes, sem gerar um ZIP truncado.
-- Não manter todo o conteúdo de D1/R2 em memória nem prometer arquivos arbitrariamente grandes. Avaliar exportação por partes e checksum por parte; o formato e os limites precisam ser testados no runtime Workers real.
-- O backup editorial v2 continuará separado e compatível. O novo backup integral não deverá alterar seu contrato nem reutilizar o manifesto v2.
-- O teste de restauração deverá ocorrer primeiro em D1/R2 descartáveis, com contagem antes/depois e verificação de hashes. Só depois será permitido usar o fluxo em dados reais.
-
-**Estado:** esta seção define escopo e critérios de aceitação; ainda não implementa nem disponibiliza backup integral ou restauração. O endpoint atual continua sendo apenas editorial v2. Nenhuma tabela, mídia ou dado real foi exportado, restaurado ou alterado por esta documentação.
+**Estado:** implementação v3 adicionada ao PR #4; validação de CI das alterações mais recentes ainda precisa terminar. Nenhum backup real foi exportado ou restaurado, nenhum dado foi apagado e nenhum deploy foi feito.
