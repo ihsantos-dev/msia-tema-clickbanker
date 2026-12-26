@@ -23,13 +23,14 @@ jobs:
       - name: Install dependencies and reconcile npm lockfile
         run: npm install --no-audit --no-fund --legacy-peer-deps
       - name: Commit regenerated npm lockfile
+        if: github.event_name == 'push'
         run: |
           if ! git diff --quiet -- package-lock.json; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add package-lock.json
             git commit -m "chore: sincronizar package-lock com Cloudflare"
-            git push
+            git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
       - name: Build Astro
         run: npm run build
