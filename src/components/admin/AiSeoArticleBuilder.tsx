@@ -5,11 +5,11 @@ const slugify = (value: string) => value.toLowerCase().normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
 function extractMetaDescription(brief: string): string {
-  const line = brief.split('\\n').find(item => /meta\\s*description/i.test(item));
+  const line = brief.split('\n').find(item => /meta\s*description/i.test(item));
   if (!line) return '';
-  const value = line.replace(/^.*?meta\\s*description\\s*[:：-]?\\s*/i, '')
-    .replace(/^\\*+|\\*+$/g, '').replace(/^["'“”]|["'“”]$/g, '').trim();
-  return value.length > 155 ? value.slice(0, 152).replace(/\\s+\\S*$/, '') + '...' : value;
+  const value = line.replace(/^.*?meta\s*description\s*[:：-]?\s*/i, '')
+    .replace(/^\*+|\*+$/g, '').replace(/^["'“”]|["'“”]$/g, '').trim();
+  return value.length > 155 ? value.slice(0, 152).replace(/\s+\S*$/, '') + '...' : value;
 }
 
 function extractSections(brief: string, topic: string): string[] {
