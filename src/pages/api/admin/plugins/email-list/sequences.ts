@@ -4,7 +4,7 @@ import legacyConfig from '../../../../../data/pluginsConfig.json';
 
 export const prerender = false;
 
-type Sequence = { subject: string; body: string; delayDays: number };
+type Sequence = { id?: string; subject: string; body: string; delayDays: number };
 type D1 = {
   prepare(sql: string): {
     bind(...values: unknown[]): {
@@ -26,6 +26,7 @@ function response(data: unknown, status = 200) {
 function validSequences(value: unknown): value is Sequence[] {
   return Array.isArray(value) && value.length <= 50 && value.every(item =>
     item && typeof item === 'object' &&
+    (item.id === undefined || (typeof item.id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(item.id))) &&
     typeof item.subject === 'string' && item.subject.length <= 200 &&
     typeof item.body === 'string' && item.body.length <= 20000 &&
     Number.isInteger(item.delayDays) && item.delayDays >= 0 && item.delayDays <= 3650
@@ -37,12 +38,12 @@ async function getSequences(db: D1): Promise<Sequence[]> {
     .bind(SETTING_KEY).first<{ setting_json: string }>();
   if (row?.setting_json) {
     const parsed = JSON.parse(row.setting_json);
-    return validSequences(parsed) ? parsed : [];
+    return validSequences(parsed) ? parsed.map((item, index) => ({ ...item, id: item.id || `legacy_${index}` })) : [];
   }
 
   // Importação inicial e idempotente do conteúdo legado já versionado.
   const legacy = (legacyConfig as any)?.emailList?.sequences ?? [];
-  const initial = validSequences(legacy) ? legacy : [];
+  const initial = validSequences(legacy) ? legacy.map((item: Sequence, index: number) => ({ ...item, id: item.id || `legacy_${index}` })) : [];
   await db.prepare(
     "INSERT INTO app_settings (setting_key, setting_json) VALUES (?, ?) ON CONFLICT(setting_key) DO NOTHING"
   ).bind(SETTING_KEY, JSON.stringify(initial)).run();
@@ -74,7 +75,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
   if (!db) return response({ success: false, message: 'Banco D1 indisponível.' }, 503);
   try {
     const body = await request.json().catch(() => null) as any;
-    if (!body || !validSequences(body.sequences)) {
+    if (!body || !validSequences(body.sequences) || new Set(body.sequences.map((item: Sequence, index: number) => item.id || `legacy_${index}`)).size !== body.sequences.length) {
       return response({ success: false, message: 'Dados das sequências inválidos.' }, 400);
     }
     await db.prepare(
