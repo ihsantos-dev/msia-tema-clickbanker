@@ -1,65 +1,41 @@
-/**
- * api/admin/plugins/email-list/send-email.ts
- *
- * POST — Envia email individual via Brevo
- * Body: { to, subject, htmlContent }
- */
-
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../../lib/auth';
-import { readPluginsConfig, readDataFile } from '../../../../../plugins/_server';
+import siteConfig from '../../../../../data/siteConfig.json';
 import { sendTransactionalEmail } from '../../../../../plugins/email-list/brevo-api';
 
 export const prerender = false;
 
-export const POST: APIRoute = async ({ request }) => {
-    const json = (data: any, status = 200) =>
-        new Response(JSON.stringify(data), {
-            status,
-            headers: { 'Content-Type': 'application/json' },
-        });
+export const POST: APIRoute = async ({ request, locals }) => {
+  const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
+  const env = (locals as any).runtime?.env ?? {};
+  const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
+    .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
+  if (!await validateSession(cookie, env.ADMIN_SECRET)) {
+    return json({ success: false, message: 'Não autorizado.' }, 401);
+  }
 
-    try {
-        const cookieHeader = request.headers.get('cookie') || '';
-        const cookies = Object.fromEntries(
-            cookieHeader.split(';').map(c => {
-                const [k, ...v] = c.trim().split('=');
-                return [k, decodeURIComponent(v.join('='))];
-            })
-        );
-        if (!await validateSession(cookies['admin_session'])) {
-            return json({ success: false, message: 'Não autorizado.' }, 401);
-        }
-
-        const { to, subject, htmlContent } = await request.json();
-        if (!to || !subject || !htmlContent) {
-            return json({ success: false, message: 'Campos obrigatórios: to, subject, htmlContent.' }, 400);
-        }
-
-        const config = readPluginsConfig();
-        const apiKey = config?.emailList?.brevoApiKey;
-        if (!apiKey) {
-            return json({ success: false, message: 'API Key do Brevo não configurada.' }, 400);
-        }
-
-        const siteConfig = readDataFile<any>('siteConfig.json', {});
-        const senderName = siteConfig?.name || 'Newsletter';
-        const senderEmail = siteConfig?.contact?.email;
-        if (!senderEmail) {
-            return json({ success: false, message: 'Email do remetente não configurado em siteConfig.contact.email.' }, 400);
-        }
-
-        const result = await sendTransactionalEmail(
-            apiKey,
-            to,
-            subject,
-            htmlContent,
-            senderEmail,
-            senderName
-        );
-
-        return json(result, result.success ? 200 : 400);
-    } catch (err: any) {
-        return json({ success: false, message: err.message }, 500);
+  try {
+    const body = await request.json() as { to?: string; subject?: string; htmlContent?: string };
+    const to = typeof body.to === 'string' ? body.to.trim() : '';
+    const subject = typeof body.subject === 'string' ? body.subject.trim() : '';
+    const htmlContent = typeof body.htmlContent === 'string' ? body.htmlContent : '';
+    if (!to || !subject || !htmlContent) {
+      return json({ success: false, message: 'Campos obrigatórios: to, subject, htmlContent.' }, 400);
     }
+    if (!env.BREVO_API_KEY) {
+      return json({ success: false, message: 'Configure o Secret BREVO_API_KEY no Worker.' }, 503);
+    }
+    const senderEmail = env.NEWSLETTER_SENDER_EMAIL || (siteConfig as any)?.contact?.email;
+    const senderName = env.NEWSLETTER_SENDER_NAME || (siteConfig as any)?.name || 'Newsletter';
+    if (!senderEmail) {
+      return json({ success: false, message: 'Configure NEWSLETTER_SENDER_EMAIL no Worker.' }, 503);
+    }
+    const result = await sendTransactionalEmail(env.BREVO_API_KEY, to, subject, htmlContent, senderEmail, senderName);
+    return json(result, result.success ? 200 : 400);
+  } catch {
+    return json({ success: false, message: 'Não foi possível enviar o e-mail.' }, 500);
+  }
 };

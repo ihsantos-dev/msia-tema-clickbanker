@@ -56,7 +56,6 @@ export default function ProductsManager() {
   const [categories, setCategories] = useState<CategoryEntry[]>([]);
   const [clickTotals, setClickTotals] = useState<Record<string, number>>({});
   const [totalAllTime, setTotalAllTime] = useState(0);
-  const [fileSha, setFileSha] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -80,33 +79,35 @@ export default function ProductsManager() {
 
   useEffect(() => {
     Promise.all([
-      githubApi('read', 'src/data/products.json').catch(() => ({ content: '[]', sha: '' })),
-      githubApi('read', 'src/data/categories.json').catch(() => ({ content: '[]', sha: '' })),
+      fetch('/api/admin/products', { cache: 'no-store' }).then(async res => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erro ao carregar produtos');
+        return data.products || [];
+      }),
+      githubApi('read', 'src/data/categories.json').catch(() => ({ content: '[]' })),
       loadClicks(),
-    ]).then(([prodRes, catRes]) => {
-      try {
-        const parsed = JSON.parse(prodRes?.content || '[]');
-        setProducts(Array.isArray(parsed) ? parsed : []);
-        setFileSha(prodRes.sha || '');
-      } catch { setProducts([]); }
+    ]).then(([prodList, catRes]) => {
+      setProducts(Array.isArray(prodList) ? prodList : []);
       try {
         const cats = JSON.parse(catRes?.content || '[]');
         setCategories(normalizeCategories(cats));
       } catch { setCategories([]); }
-    }).finally(() => setLoading(false));
+    }).catch(err => setError(err.message || 'Erro ao carregar produtos'))
+      .finally(() => setLoading(false));
   }, []);
 
   const saveToGithub = async (list: Product[]) => {
     setSaving(true); setError('');
     triggerToast('Sincronizando produtos...', 'progress', 30);
     try {
-      const data = await githubApi('write', 'src/data/products.json', {
-        content: JSON.stringify(list, null, 2),
-        sha: fileSha || undefined,
-        message: 'CMS: update products.json',
+      const res = await fetch('/api/admin/products', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ products: list }),
       });
-      setFileSha(data.sha);
-      triggerToast('Produtos sincronizados!', 'success', 100);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erro ao salvar produtos');
+      triggerToast('Produtos salvos no banco de dados!', 'success', 100);
     } catch (err: any) {
       setError(err.message);
       triggerToast(`Erro: ${err.message}`, 'error');
