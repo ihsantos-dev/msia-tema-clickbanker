@@ -23,6 +23,11 @@ jobs:
           cache: npm
       - name: Install dependencies from lockfile
         run: npm ci --no-audit --no-fund --legacy-peer-deps
+      - name: Report dependency vulnerabilities
+        run: |
+          npm audit --json > npm-audit-all.json || true
+          npm audit --omit=dev --json > npm-audit-production.json || true
+          node -e "for (const file of ['npm-audit-all.json','npm-audit-production.json']) { const report = require('./' + file); const counts = report.metadata?.vulnerabilities || {}; console.log(file, JSON.stringify(counts)); for (const [name, item] of Object.entries(report.vulnerabilities || {})) console.log(name, item.severity, 'direct=' + item.isDirect, 'fix=' + JSON.stringify(item.fixAvailable)); }"
       - name: Apply D1 migrations locally
         run: npx --no-install wrangler d1 migrations apply clickbanker-db --local --persist-to .wrangler/d1-test
       - name: Smoke test D1 schema
