@@ -5,8 +5,6 @@ export const prerender = false;
 
 const MAX_ROWS_PER_TABLE = 10_000;
 const MAX_DATABASE_BYTES = 20 * 1024 * 1024;
-const MAX_MEDIA_OBJECTS = 1_000;
-const MAX_MEDIA_BYTES = 30 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
 const MEDIA_PREFIXES = ['blog/', 'images/', 'products/', 'avatars/', 'site/'];
 
@@ -53,11 +51,10 @@ function safeMediaKey(key: string) {
 export const GET: APIRoute = async ({ locals, url }) => {
   const env = (locals as any).runtime?.env ?? {};
   const db = env.DB;
-  const media = env.MEDIA;
   const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
     status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
   });
-  if (!db || !media) return json({ error: 'Bindings D1 e R2 são necessários para exportar o backup completo.' }, 503);
+  if (!db) return json({ error: 'Binding D1 não configurado.' }, 503);
 
   try {
     const database: Record<string, unknown[]> = {};
@@ -78,43 +75,15 @@ export const GET: APIRoute = async ({ locals, url }) => {
       }
     }
 
+    // Backup D1-only: mídia externa/estática não é copiada nem incluída.
     const objects: Array<{ key: string; size: number; contentType: string; etag: string; cacheControl: string; sha256: string }> = [];
-    let cursor: string | undefined;
-    let mediaBytes = 0;
-    do {
-      const page = await media.list({ cursor, limit: 1000 });
-      for (const object of page.objects ?? []) {
-        if (!safeMediaKey(object.key)) continue;
-        if (objects.length >= MAX_MEDIA_OBJECTS) {
-          return json({ error: 'O R2 contém mais de 1.000 arquivos permitidos. O backup foi cancelado para não omitir arquivos.' }, 413);
-        }
-        if (!Number.isFinite(object.size) || object.size <= 0 || object.size > 8 * 1024 * 1024) {
-          return json({ error: `O arquivo ${object.key} tem tamanho inválido ou excede 8 MB.` }, 413);
-        }
-        mediaBytes += object.size;
-        if (mediaBytes > MAX_MEDIA_BYTES) {
-          return json({ error: 'Os arquivos do R2 excedem 30 MB. O backup foi cancelado para não omitir arquivos.' }, 413);
-        }
-        const stored = await media.get(object.key);
-        if (!stored) return json({ error: `O arquivo ${object.key} desapareceu durante o inventário R2.` }, 409);
-        const bytes = await stored.arrayBuffer();
-        if (bytes.byteLength !== object.size) return json({ error: `O tamanho de ${object.key} mudou durante a exportação.` }, 409);
-        const contentType = stored.httpMetadata?.contentType || object.httpMetadata?.contentType || 'application/octet-stream';
-        if (!['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes(contentType)) {
-          return json({ error: `O objeto ${object.key} não é uma imagem permitida (${contentType}).` }, 415);
-        }
-        objects.push({ key: object.key, size: object.size, contentType, etag: stored.httpEtag,
-          cacheControl: stored.httpMetadata?.cacheControl || 'public, max-age=31536000, immutable', sha256: await sha256(bytes) });
-      }
-      cursor = page.truncated ? page.cursor : undefined;
-    } while (cursor);
 
     const zip = new JSZip();
     zip.file('manifest.json', JSON.stringify({
-      version: 3,
+      version: 4,
       exportedAt: new Date().toISOString(),
       schemaVersion: '0004_admin_login_rate_limit',
-      scope: { tables: [...TABLES], mediaPrefixes: MEDIA_PREFIXES },
+      scope: { tables: [...TABLES], mediaIncluded: false },
       counts: {
         tables: Object.fromEntries(Object.entries(database).map(([table, rows]) => [table, rows.length])),
         mediaByPrefix: Object.fromEntries(MEDIA_PREFIXES.map(prefix => [prefix.slice(0, -1), objects.filter(item => item.key.startsWith(prefix)).length])),
@@ -123,18 +92,10 @@ export const GET: APIRoute = async ({ locals, url }) => {
       databaseSha256: await sha256(new TextEncoder().encode(JSON.stringify(database))),
       redactedSettings,
       media: objects,
-      exclusions: ['admin_login_attempts', 'subscribe_rate_limits', 'Cloudflare Worker secrets'],
+      exclusions: ['imagens e arquivos de mídia (não incluídos neste backup D1-only)', 'admin_login_attempts', 'subscribe_rate_limits', 'Cloudflare Worker secrets'],
     }));
 
-    let actualMediaBytes = 0;
-    for (const item of objects) {
-      const object = await media.get(item.key);
-      if (!object) return json({ error: `O arquivo ${item.key} desapareceu durante a exportação. O backup foi cancelado.` }, 409);
-      const bytes = await object.arrayBuffer();
-      if (bytes.byteLength !== item.size || await sha256(bytes) !== item.sha256) return json({ error: `O arquivo ${item.key} mudou durante a exportação. O backup foi cancelado.` }, 409);
-      actualMediaBytes += bytes.byteLength;
-      zip.file(`media/${item.key}`, bytes);
-    }
+    const actualMediaBytes = 0;
 
     const archive = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 5 } });
     if (archive.byteLength > MAX_ARCHIVE_BYTES) {
@@ -145,18 +106,18 @@ export const GET: APIRoute = async ({ locals, url }) => {
       status: 200,
       headers: {
         'Content-Type': 'application/zip',
-        'Content-Disposition': `attachment; filename="${site}-backup-completo.zip"`,
+        'Content-Disposition': `attachment; filename="${site}-backup-d1.zip"`,
         'Content-Length': String(archive.byteLength),
-        'X-Backup-Version': '3',
+        'X-Backup-Version': '4',
         'X-Database-Tables': String(TABLES.length),
         'X-Database-Rows': String(Object.values(database).reduce((sum, rows) => sum + rows.length, 0)),
-        'X-Media-Count': String(objects.length),
-        'X-Media-Bytes': String(actualMediaBytes),
+        'X-Media-Count': '0',
+        'X-Media-Bytes': '0',
         'X-Redacted-Settings': String(redactedSettings),
         'Cache-Control': 'no-store',
       },
     });
   } catch {
-    return json({ error: 'Não foi possível gerar o backup completo. Nenhum dado foi alterado.' }, 500);
+    return json({ error: 'Não foi possível gerar o backup D1-only. Nenhum dado foi alterado.' }, 500);
   }
 };
