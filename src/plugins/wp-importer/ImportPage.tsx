@@ -11,7 +11,7 @@ import { triggerToast } from '../../components/admin/CmsToaster';
 
 interface ImportResult {
     success: boolean;
-    posts: { imported: number; skipped: number; errors: string[]; imagesImported: number };
+    posts: { imported: number; skipped: number; errors: string[]; imagesImported: number; imagesKeptExternal?: number };
     authors: { imported: number; skipped: number };
     categories: { imported: number; skipped: number };
     errors: string[];
@@ -230,7 +230,7 @@ export default function ImportPage() {
             // Step 2: Send in batches (categories + authors in first batch, posts split in chunks)
             const totalResult: ImportResult = {
                 success: true,
-                posts: { imported: 0, skipped: 0, errors: [], imagesImported: 0 },
+                posts: { imported: 0, skipped: 0, errors: [], imagesImported: 0, imagesKeptExternal: 0 },
                 authors: { imported: 0, skipped: 0 },
                 categories: { imported: 0, skipped: 0 },
                 errors: [],
@@ -261,7 +261,8 @@ export default function ImportPage() {
 
                 totalResult.posts.imported += batchResult.posts.imported;
                 totalResult.posts.skipped += batchResult.posts.skipped;
-                totalResult.posts.imagesImported += batchResult.posts.imagesImported;
+                totalResult.posts.imagesImported += batchResult.posts.imagesImported || 0;
+                totalResult.posts.imagesKeptExternal = (totalResult.posts.imagesKeptExternal || 0) + (batchResult.posts.imagesKeptExternal || 0);
                 totalResult.posts.errors.push(...batchResult.posts.errors);
                 totalResult.authors.imported += batchResult.authors.imported;
                 totalResult.authors.skipped += batchResult.authors.skipped;
@@ -314,7 +315,7 @@ export default function ImportPage() {
                         { icon: '📝', label: 'Posts publicados e rascunhos' },
                         { icon: '👥', label: 'Autores' },
                         { icon: '🏷️', label: 'Categorias' },
-                        { icon: '🖼️', label: 'Imagens (quando disponíveis)' },
+                        { icon: '🖼️', label: 'Imagens por URL externa' },
                     ].map(item => (
                         <div key={item.label} className="flex items-center gap-2 text-sm text-slate-600">
                             <span>{item.icon}</span>
@@ -323,7 +324,7 @@ export default function ImportPage() {
                     ))}
                 </div>
                 <p className="text-xs text-slate-400 mt-3">
-                    Posts com o mesmo slug já existentes serão ignorados. Autores e categorias duplicados também. Até quatro imagens por lote são copiadas para o R2 quando o servidor de origem permite; as demais permanecem com a URL original.
+                    Posts com o mesmo slug já existentes serão ignorados. Autores e categorias duplicados também. O importador preserva URLs HTTPS das imagens no conteúdo e nas capas; não baixa nem armazena arquivos no Cloudflare.
                 </p>
             </div>
 
@@ -390,6 +391,9 @@ export default function ImportPage() {
                         ))}
                     </div>
 
+                    {(result.posts.imagesKeptExternal || 0) > 0 && (
+                        <p className="text-sm text-slate-600 mb-3">🖼️ {result.posts.imagesKeptExternal} imagem(ns) externa(s) preservada(s) por URL; os arquivos não foram copiados para o Cloudflare.</p>
+                    )}
                     {result.posts.imagesImported > 0 && (
                         <p className="text-sm text-slate-600 mb-3">
                             🖼️ {result.posts.imagesImported} imagem(ns) importada(s) com sucesso.
@@ -439,7 +443,7 @@ export default function ImportPage() {
             {importing && (
                 <div className="bg-violet-50 border border-violet-200 rounded-xl p-4">
                     <p className="text-sm text-violet-700 font-medium">
-                        {progress || 'Importando posts e baixando imagens... Isso pode levar alguns minutos.'}
+                        {progress || 'Importando posts, autores e categorias... Isso pode levar alguns minutos.'}
                     </p>
                 </div>
             )}
