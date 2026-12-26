@@ -2,14 +2,31 @@ import type { APIRoute } from 'astro';
 export const prerender=false;
 type Env={MEDIA?:R2Bucket};
 const types:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/avif':'avif'};
+const MAX_REQUEST_BYTES=9*1024*1024;
+async function boundedRequest(request:Request):Promise<Request|null>{
+ if(!request.body)return null;
+ const reader=request.body.getReader(),chunks:ArrayBuffer[]=[];let total=0;
+ try{
+  while(true){
+   const {done,value}=await reader.read();if(done)break;
+   total+=value.byteLength;
+   if(total>MAX_REQUEST_BYTES){await reader.cancel();return null;}
+   chunks.push(value.slice().buffer as ArrayBuffer);
+  }
+ }finally{reader.releaseLock();}
+ const headers=new Headers(request.headers);headers.delete('content-length');
+ return new Request(request.url,{method:request.method,headers,body:new Blob(chunks)});
+}
 export const POST:APIRoute=async({locals,request})=>{
  const bucket=(((locals as any).runtime?.env??{}) as Env).MEDIA;
  const json=(d:unknown,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
  if(!bucket)return json({error:'Binding R2 (MEDIA) não configurado.'},503);
  const declaredLength=Number(request.headers.get('content-length')||0);
- if(Number.isFinite(declaredLength)&&declaredLength>9*1024*1024)return json({error:'A requisição excede o limite de 9 MB.'},413);
+ if(Number.isFinite(declaredLength)&&declaredLength>MAX_REQUEST_BYTES)return json({error:'A requisição excede o limite de 9 MB.'},413);
  try{
-  const form=await request.formData(),file=form.get('file');if(!(file instanceof File))return json({error:'Selecione uma imagem.'},400);
+  const limited=await boundedRequest(request);
+  if(!limited)return json({error:'A requisição excede o limite de 9 MB ou está vazia.'},413);
+  const form=await limited.formData(),file=form.get('file');if(!(file instanceof File))return json({error:'Selecione uma imagem.'},400);
   const requestedFolder=String(form.get('folder')||'images');
   const folder=['blog','images','products','avatars','site'].includes(requestedFolder)?requestedFolder:'images';
   const label=String(form.get('label')||'image').toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,50)||'image';
