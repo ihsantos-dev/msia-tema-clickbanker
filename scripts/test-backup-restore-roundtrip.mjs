@@ -36,41 +36,6 @@ class TestD1 {
   close() { this.sqlite.close(); }
 }
 
-class TestR2 {
-  constructor() { this.objects = new Map(); }
-  async put(key, body, options = {}) {
-    const bytes = body instanceof Uint8Array ? new Uint8Array(body) : new Uint8Array(body);
-    this.objects.set(key, {
-      bytes,
-      httpMetadata: options.httpMetadata || {},
-      httpEtag: 'etag-' + key,
-    });
-  }
-  async get(key) {
-    const item = this.objects.get(key);
-    if (!item) return null;
-    const bytes = new Uint8Array(item.bytes);
-    return {
-      arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
-      httpMetadata: item.httpMetadata,
-      httpEtag: item.httpEtag,
-    };
-  }
-  async head(key) { return this.objects.has(key) ? { key } : null; }
-  async list({ cursor, limit = 1000 } = {}) {
-    const keys = [...this.objects.keys()].sort();
-    const start = cursor ? Number(cursor) : 0;
-    const selected = keys.slice(start, start + limit);
-    const objects = selected.map(key => ({
-      key,
-      size: this.objects.get(key).bytes.byteLength,
-      httpMetadata: this.objects.get(key).httpMetadata,
-    }));
-    const next = start + selected.length;
-    return { objects, truncated: next < keys.length, cursor: next < keys.length ? String(next) : undefined };
-  }
-}
-
 async function createDb() {
   const db = new TestD1();
   for (const name of [
