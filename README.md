@@ -4,45 +4,34 @@ Scaffold de afiliado ClickBank baseado em MSIA: Astro 5, painel administrativo, 
 
 ## Estado da migração para Cloudflare
 
-O projeto está em migração do Vercel para Cloudflare Workers. Consulte [CLOUDFLARE_MIGRATION.md](./CLOUDFLARE_MIGRATION.md) para a arquitetura, plano de provisionamento e regras de segurança.
+O projeto está em migração do Vercel para Cloudflare Workers. Consulte [CLOUDFLARE_MIGRATION.md](./CLOUDFLARE_MIGRATION.md) para a arquitetura, os módulos migrados, o provisionamento pendente e as regras de segurança.
 
-**Importante:** a migração ainda não está concluída. O runtime atual e algumas rotas ainda dependem de filesystem e APIs específicas do Vercel. Não publique esta branch nem configure tráfego de produção até que os módulos de armazenamento, autenticação, newsletter, tracking, uploads e tarefas agendadas estejam migrados e testados.
+**Importante:** a migração ainda não está concluída nem liberada para produção. A branch atual é de desenvolvimento e validação. Não configure tráfego de produção até concluir a revisão de todos os módulos, provisionar os recursos Cloudflare e executar testes de integração no Worker real.
 
-## Stack atual
+## Stack
 
-- Astro 5 + React 18 + Tailwind 3
+- Astro 5 + Cloudflare Workers (SSR)
+- React 18 + Tailwind 3
 - Painel administrativo em `/admin`
-- Conteúdo Markdown em `src/content/blog/`
-- Configuração e dados legados em `src/data/`
-- Plugins de SEO, Google Search Console, GA4, Meta Pixel, Brevo, afiliados, AdSense, IA, redirects, social sharing e importação WordPress.
+- D1 para dados operacionais e CMS
+- R2 para uploads
+- Workers AI para geração de rascunhos
+- Secrets do Worker para credenciais privadas
+- Cron Triggers para tarefas agendadas
 
-## Arquitetura Cloudflare de destino
-
-- Workers para SSR e APIs.
-- D1 para produtos, landing pages, cliques, leads, histórico de e-mails, configurações e redirects.
-- R2 para uploads.
-- Secrets do Worker para credenciais e chaves privadas.
-- Cron Triggers para sequências de e-mail.
-
-O primeiro schema D1 está em `migrations/0001_initial.sql`. Ele define a estrutura inicial, mas as rotas ainda precisam ser conectadas a ela.
+As migrações do banco D1 estão em `migrations/`. Consulte `CLOUDFLARE_MIGRATION.md` para a descrição dos fluxos já conectados e das configurações ainda necessárias.
 
 ## Desenvolvimento local
 
-Requer Bun ou Node.js compatível com a versão do Astro instalada.
-
-```bash
-bun install
-bun run dev
-```
-
-Acesse `http://localhost:4321/admin`. Defina uma senha local forte em `.env` usando `.env.example` como referência.
+**A instalação local está temporariamente pendente:** os arquivos de lock atuais ainda não correspondem às dependências Cloudflare declaradas em `package.json`. Não use `bun install` nem `npm ci` até que o lockfile seja regenerado e validado. A CI atual usa npm; as instruções definitivas serão publicadas após essa reconciliação.
 
 ## Segurança
 
 - Nunca commitar tokens, chaves de API, service-account JSON, leads ou histórico de envios.
 - Não usar arquivos JSON versionados como banco de dados de dados pessoais.
 - Não migrar dados reais de clientes sem revisão e autorização.
-- Não executar deploy até os testes de migração serem aprovados.
+- Não executar deploy de produção antes de validar configuração, autenticação, banco, uploads e tarefas agendadas.
+- Não preencher IDs ou credenciais de infraestrutura com valores fictícios.
 
 ## Plugins
 
