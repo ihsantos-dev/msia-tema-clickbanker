@@ -3,6 +3,36 @@ import legacyCategories from '../../../../data/categories.json';
 import { normalizeCategories, slugifyCategory } from '../../../../lib/categorySlug';
 
 export const prerender = false;
+async function readBoundedText(request: Request, maxBytes: number): Promise<string | null> {
+  const declaredLength = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) return null;
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
 });
@@ -11,10 +41,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   const db = env.DB;
   if (!db) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {
-    const declaredLength = Number(request.headers.get('content-length') || 0);
-    if (Number.isFinite(declaredLength) && declaredLength > 16_384) return json({ error: 'Requisição muito grande.' }, 413);
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > 16_384) return json({ error: 'Requisição muito grande.' }, 413);
+    const raw = await readBoundedText(request, 16_384);
+    if (raw === null) return json({ error: 'Requisição muito grande.' }, 413);
     let parsed: unknown;
     try { parsed = JSON.parse(raw); } catch { return json({ error: 'JSON inválido.' }, 400); }
     const body = parsed as any;
