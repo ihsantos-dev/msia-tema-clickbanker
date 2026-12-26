@@ -170,17 +170,20 @@ export const POST: APIRoute = async ({ locals, request }) => {
       return json({ error: 'O ZIP contém mídia que não está declarada no manifesto.' }, 400);
     }
 
+    // IDs de inscritos são referenciados pelo histórico de e-mails. Não mesclamos
+    // automaticamente identidades divergentes (mesmo e-mail com outro ID).
+    for (const subscriber of checked.rows.subscribers) {
+      const existing = await db.prepare('SELECT id, email FROM subscribers WHERE id = ? OR email = ? COLLATE NOCASE LIMIT 1')
+        .bind(subscriber.id, subscriber.email).first();
+      if (existing && (Number(existing.id) !== Number(subscriber.id) || String(existing.email).toLowerCase() !== String(subscriber.email).toLowerCase())) {
+        return json({ error: 'O backup contém um inscrito cujo ID/e-mail conflita com um registro diferente no destino. Para preservar o histórico de e-mails, restaure em um D1 vazio ou reconcilie os inscritos antes.' }, 409);
+      }
+    }
+
     const tablePreviews: Record<string, { total: number; existing: number }> = {};
     for (const table of Object.keys(TABLES) as TableName[]) {
-      const spec = TABLES[table] as { columns: readonly string[]; key: readonly string[] };
-      let existing = 0;
-      for (const row of checked.rows[table]) {
-        const where = spec.key.map(column => `${column} = ?`).join(' AND ');
-        const found = await db.prepare(`SELECT 1 AS found FROM ${table} WHERE ${where} LIMIT 1`)
-          .bind(...spec.key.map(column => row[column])).first();
-        if (found) existing++;
-      }
-      tablePreviews[table] = { total: checked.rows[table].length, existing };
+      const count = await db.prepare(`SELECT COUNT(*) AS total FROM ${table}`).first();
+      tablePreviews[table] = { total: checked.rows[table].length, existing: Number((count as any)?.total || 0) };
     }
     const imagePreviews = await Promise.all(mediaItems.map(async item => ({
       name: item.key, size: item.size, exists: !!(await media.head(item.key)),
@@ -209,31 +212,41 @@ export const POST: APIRoute = async ({ locals, request }) => {
       imagesResult.push({ name: item.key, size: item.size, exists, status: exists ? 'overwritten' : 'created' });
     }
 
-    const tableResults: Record<string, { created: number; overwritten: number; skipped: number }> = {};
+    const tableResults: Record<string, { total: number; applied: number; skipped: number; policy: string }> = {};
     const order = ['products','affiliate_products','subscribers','app_settings','redirects','clicks','blog_posts','landing_pages','email_sequence_sends'] as TableName[];
     for (const table of order) {
       const spec = TABLES[table] as { columns: readonly string[]; key: readonly string[] };
       const rows = checked.rows[table];
-      const results = { created: 0, overwritten: 0, skipped: 0 };
+      let applied = 0;
+      // IDs de eventos de analytics/envios são locais ao banco; as chaves de negócio
+      // preservam a identidade e evitam colisões de autoincremento entre ambientes.
+      const columns = spec.columns.filter(column =>
+        !(table === 'clicks' && column === 'id') &&
+        !(table === 'email_sequence_sends' && column === 'id')
+      );
       for (let offset = 0; offset < rows.length; offset += 50) {
-        const statements = [];
-        for (const row of rows.slice(offset, offset + 50)) {
-          const where = spec.key.map(column => `${column} = ?`).join(' AND ');
-          const existing = await db.prepare(`SELECT 1 AS found FROM ${table} WHERE ${where} LIMIT 1`)
-            .bind(...spec.key.map(column => row[column])).first();
-          if (existing && conflict === 'skip') { results.skipped++; continue; }
-          const columns = spec.columns as readonly string[];
+        const statements = rows.slice(offset, offset + 50).map(row => {
           const placeholders = columns.map(() => '?').join(',');
           const updates = columns.filter(column => !spec.key.includes(column))
             .map(column => `${column}=excluded.${column}`).join(',');
           const keyClause = spec.key.join(',');
-          const sql = `INSERT INTO ${table} (${columns.join(',')}) VALUES (${placeholders}) ON CONFLICT(${keyClause}) DO ${updates ? `UPDATE SET ${updates}` : 'NOTHING'}`;
-          statements.push(db.prepare(sql).bind(...columns.map(column => row[column] ?? null)));
-          if (existing) results.overwritten++; else results.created++;
+          const conflictClause = conflict === 'skip'
+            ? 'ON CONFLICT DO NOTHING'
+            : `ON CONFLICT(${keyClause}) DO ${updates ? `UPDATE SET ${updates}` : 'NOTHING'}`;
+          const sql = `INSERT INTO ${table} (${columns.join(',')}) VALUES (${placeholders}) ${conflictClause}`;
+          return db.prepare(sql).bind(...columns.map(column => row[column] ?? null));
+        });
+        if (statements.length) {
+          const results = await db.batch(statements);
+          applied += results.reduce((sum: number, result: any) => sum + Number(result?.meta?.changes || 0), 0);
         }
-        if (statements.length) await db.batch(statements);
       }
-      tableResults[table] = results;
+      tableResults[table] = {
+        total: rows.length,
+        applied,
+        skipped: conflict === 'skip' ? Math.max(0, rows.length - applied) : 0,
+        policy: conflict,
+      };
     }
 
     return json({
