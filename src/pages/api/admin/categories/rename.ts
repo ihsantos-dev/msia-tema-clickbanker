@@ -13,7 +13,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
   try {
     const raw = await request.text();
     if (new TextEncoder().encode(raw).byteLength > 16_384) return json({ error: 'Requisição muito grande.' }, 413);
-    const body = JSON.parse(raw) as any;
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw); } catch { return json({ error: 'JSON inválido.' }, 400); }
+    const body = parsed as any;
     const oldName = typeof body?.oldName === 'string' ? body.oldName.trim() : '';
     const newName = typeof body?.newName === 'string' ? body.newName.trim() : '';
     const newSlug = typeof body?.newSlug === 'string' ? body.newSlug.trim() : slugifyCategory(newName);
