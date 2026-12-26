@@ -1,4 +1,3 @@
-import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../lib/auth';
 
@@ -35,7 +34,7 @@ async function readLimited(request: Request, maxBytes: number): Promise<string |
 
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
-    const env = cloudflareEnv;
+    const env = ((locals as any).cloudflareEnv ?? {});
     const cookie = request.headers.get('cookie') || '';
     const token = cookie.split(';').map(part => part.trim()).find(part => part.startsWith('admin_session='))?.slice('admin_session='.length);
     let session = '';
