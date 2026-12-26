@@ -99,7 +99,7 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 
 ## Limitações ainda pendentes
 
-- O `database_id` do Wrangler é intencionalmente um placeholder e precisa ser substituído pelo ID real do D1 antes de qualquer deploy.
+- O D1 `clickbanker-db` foi criado na conta Cloudflare separada do Meu Signo e seu ID real já está configurado em `wrangler.jsonc` (`49dfbd55-83d5-4e9c-b855-5369f89fb0cb`). O banco remoto ainda está vazio: as migrações não foram aplicadas.
 - O projeto usa `package-lock.json` e `npm ci` no CI; o lockfile Bun não é usado nesta migração.
 - A validação `wrangler deploy --dry-run` confirmou os bindings declarados (D1, R2, AI e ASSETS); ainda falta validar o runtime e as permissões com recursos reais.
 - O workflow de validação executa `astro build` e `wrangler deploy --dry-run` para validar o bundle Worker; os resultados devem ser conferidos no GitHub Actions para cada novo HEAD antes de merge.
@@ -152,10 +152,10 @@ A ausência de commits de inscritos/histórico significa que não encontramos ev
 
 ## Provisionamento (somente após concluir a migração)
 
-1. Criar o banco D1 `clickbanker-db` na conta Cloudflare.
-2. Criar o bucket R2 `clickbanker-uploads` (binding `MEDIA`, já declarado em `wrangler.jsonc`).
-3. Preencher os identificadores reais no arquivo de configuração do Worker.
-4. Aplicar todas as migrações com `wrangler d1 migrations apply clickbanker-db --remote` (`0001` a `0004`).
+1. Banco D1 `clickbanker-db` já criado na conta Cloudflare dedicada ao ClickBanker; conferir o ID em `wrangler.jsonc`.
+2. Criar o bucket R2 `clickbanker-uploads` somente quando houver decisão de ativar R2 e aceitar a cobrança de excedentes (binding `MEDIA`, já declarado em `wrangler.jsonc`).
+3. Conferir as variáveis e Secrets reais no Worker antes de qualquer publicação; `SITE_URL` ainda está provisório e não pode ser usado em produção.
+4. Aplicar todas as migrações com `wrangler d1 migrations apply clickbanker-db --remote` (`0001` a `0004`) somente após validação do destino e confirmação explícita do ambiente remoto.
 5. No painel administrativo, abrir Afiliados para importar o catálogo JSON legado para `affiliate_products`; abrir CMS e usar **Importar antigos** para copiar artigos para D1; a operação ignora slugs que já existem.
 6. Configurar os Secrets e variáveis descritos acima, incluindo `AMAZON_ACCESS_KEY` e `AMAZON_SECRET_KEY` somente se a importação PA-API for utilizada, e `GSC_SERVICE_ACCOUNT_JSON` se o Search Console for usado.
 7. Configurar `CRON_SECRET`, permissões de R2 e as credenciais de e-mail; o agendamento diário já está declarado no Wrangler.
@@ -227,4 +227,4 @@ O painel de backup agora exporta o formato **v3** e restaura esse formato após 
 - O backup inclui dados pessoais de inscritos. Restringir o acesso ao painel e proteger o arquivo baixado.
 - Não usar a implementação para arquivos acima dos limites; uma próxima etapa poderá dividir exportações maiores em partes.
 
-**Estado:** implementação v3 adicionada ao PR #4; validação de CI das alterações mais recentes ainda precisa terminar. Nenhum backup real foi exportado ou restaurado, nenhum dado foi apagado e nenhum deploy foi feito.
+**Estado:** implementação v3 adicionada ao PR #4. O D1 remoto foi provisionado, mas continua sem tabelas porque as migrações ainda não foram aplicadas. O R2 não foi ativado nem provisionado. Nenhum backup real foi exportado ou restaurado, nenhum dado foi apagado e nenhum deploy foi feito.
