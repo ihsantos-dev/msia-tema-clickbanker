@@ -1,3 +1,4 @@
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../lib/auth';
 
@@ -12,7 +13,7 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
 });
 
 export const GET: APIRoute = async ({ request, locals }) => {
-  const env = (locals as any).runtime?.env ?? {};
+  const env = cloudflareEnv;
   if (!await validateSession(getCookie(request, 'admin_session'), env.ADMIN_SESSION_SECRET)) {
     return json({ error: 'Não autorizado.' }, 401);
   }
@@ -27,7 +28,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
 };
 
 export const POST: APIRoute = async ({ request, locals }) => {
-  const env = (locals as any).runtime?.env ?? {};
+  const env = cloudflareEnv;
   if (!await validateSession(getCookie(request, 'admin_session'), env.ADMIN_SESSION_SECRET)) {
     return json({ error: 'Não autorizado.' }, 401);
   }
