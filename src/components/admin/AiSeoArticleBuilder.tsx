@@ -4,6 +4,14 @@ import { Sparkles, FileText, Loader2, ArrowRight, CheckCircle2 } from 'lucide-re
 const slugify = (value: string) => value.toLowerCase().normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
+function extractMetaDescription(brief: string): string {
+  const line = brief.split('\\n').find(item => /meta\\s*description/i.test(item));
+  if (!line) return '';
+  const value = line.replace(/^.*?meta\\s*description\\s*[:：-]?\\s*/i, '')
+    .replace(/^\\*+|\\*+$/g, '').replace(/^["'“”]|["'“”]$/g, '').trim();
+  return value.length > 155 ? value.slice(0, 152).replace(/\\s+\\S*$/, '') + '...' : value;
+}
+
 function extractSections(brief: string, topic: string): string[] {
   const excluded = /briefing|estrutura|palavra-chave|intenção|título|meta description|slug|perguntas frequentes|links internos|checklist|conclusão/i;
   const headings = brief.split('\n')
@@ -63,7 +71,7 @@ export default function AiSeoArticleBuilder() {
       if (!response.ok || !data.success || typeof data.content !== 'string') throw new Error(data.error || 'Falha ao gerar artigo.');
       sessionStorage.setItem('clickbanker_ai_draft', JSON.stringify({
         title: data.title, slug: data.slug, author: data.author, category: data.category,
-        content: data.content, description: keyword.trim() || title,
+        content: data.content, description: extractMetaDescription(brief) || keyword.trim() || title,
       }));
       window.location.href = '/admin/posts/new';
     } catch (error) {
