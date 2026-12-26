@@ -4,7 +4,9 @@ import siteConfigFallback from '../../../data/siteConfig.json';
 import { readRuntimeSetting } from '../../../lib/runtimeSettings';
 
 export const prerender = false;
-const MAX_SENDS_PER_RUN = 250;
+// Três envios por execução: no pior caso, cada chamada à Brevo espera até 15 s.
+// O Cron do Workers tem limite de 15 minutos de duração; a margem evita estourá-lo.
+const MAX_SENDS_PER_RUN = 3;
 
 type Subscriber = { id: number; email: string; subscribed_at: string };
 type D1 = {
@@ -16,6 +18,25 @@ type D1 = {
     };
   };
 };
+
+async function sequenceIdempotencyKey(subscriberId: number, sequenceKey: string): Promise<string> {
+  // UUID v5 determinístico: o mesmo assinante/sequência reutiliza a mesma chave
+  // ao repetir uma chamada após timeout ou interrupção do Worker.
+  const namespace = Uint8Array.from([
+    0x6b, 0xa7, 0xb8, 0x10, 0x9d, 0xad, 0x11, 0xd1,
+    0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30, 0xc8,
+  ]);
+  const name = new TextEncoder().encode(`clickbanker:subscriber:${subscriberId}:sequence:${sequenceKey}`);
+  const input = new Uint8Array(namespace.length + name.length);
+  input.set(namespace);
+  input.set(name, namespace.length);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', input));
+  const bytes = digest.slice(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
 
 export const GET: APIRoute = async ({ request, locals }) => {
   const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
@@ -74,8 +95,9 @@ export const GET: APIRoute = async ({ request, locals }) => {
         ).bind(sub.id, sequenceKey).run();
         let claimed = Number((claim as any)?.meta?.changes || 0) > 0;
 
-        // Uma tentativa que falhou (ou ficou interrompida) pode ser retomada
-        // após 15 minutos. A atualização condicional também funciona como lock.
+        // Uma tentativa interrompida ou falha recuperável pode ser retomada após
+        // 15 minutos. A chave determinística da Brevo protege contra duplicatas
+        // quando o provedor já aceitou o envio, mas a confirmação se perdeu.
         if (!claimed) {
           const retry = await db.prepare(
             "UPDATE email_sequence_sends SET sent_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), error_message='processing' WHERE subscriber_id=? AND sequence_key=? AND success=0 AND sent_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now','-15 minutes')"
@@ -87,8 +109,9 @@ export const GET: APIRoute = async ({ request, locals }) => {
         processed++;
         const htmlContent = String(sequence.body || '').split('\n')
           .map(line => `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')}</p>`).join('');
+        const idempotencyKey = await sequenceIdempotencyKey(sub.id, sequenceKey);
         const result = await sendTransactionalEmail(
-          apiKey, sub.email, String(sequence.subject || ''), htmlContent, senderEmail, senderName,
+          apiKey, sub.email, String(sequence.subject || ''), htmlContent, senderEmail, senderName, idempotencyKey,
         );
 
         await db.prepare(
@@ -96,7 +119,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
         ).bind(
           result.success ? 1 : 0,
           result.success ? result.messageId || null : null,
-          result.success ? null : result.message,
+          result.success ? null : result.deliveryUnknown ? `delivery_unknown: ${result.message}` : result.message,
           sub.id,
           sequenceKey,
         ).run();
