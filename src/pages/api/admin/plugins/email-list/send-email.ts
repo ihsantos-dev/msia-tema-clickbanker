@@ -23,7 +23,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const to = typeof body.to === 'string' ? body.to.trim() : '';
     const subject = typeof body.subject === 'string' ? body.subject.trim() : '';
     const htmlContent = typeof body.htmlContent === 'string' ? body.htmlContent : '';
-    if (!to || !/^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$/.test(to) || !subject || !htmlContent || subject.length > 200 || htmlContent.length > 100000) {
+    if (!to || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) || !subject || !htmlContent || subject.length > 200 || htmlContent.length > 100000) {
       return json({ success: false, message: 'Informe um e-mail válido, assunto de até 200 caracteres e conteúdo de até 100 KB.' }, 400);
     }
     if (!env.BREVO_API_KEY) {
