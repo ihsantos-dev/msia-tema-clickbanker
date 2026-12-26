@@ -1,3 +1,4 @@
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import authors from '../../../data/authors.json';
 import categories from '../../../data/categories.json';
@@ -185,7 +186,7 @@ function validAuthors(value: any) {
   );
 }
 export const GET: APIRoute = async ({ url, request, locals }) => {
-  const env = (locals as any).runtime?.env ?? {};
+  const env = cloudflareEnv;
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   const type = url.searchParams.get('type');
   if (!['authors', 'categories', 'siteConfig', 'menu', 'home', 'privacy', 'terms', 'sobre', 'contato', 'adsense', 'emailList', 'promoBar', 'pluginSettings'].includes(type || '')) return json({ error: 'Tipo de conteúdo inválido.' }, 400);
@@ -230,7 +231,7 @@ export const GET: APIRoute = async ({ url, request, locals }) => {
   }
 };
 export const PUT: APIRoute = async ({ request, locals }) => {
-  const env = (locals as any).runtime?.env ?? {};
+  const env = cloudflareEnv;
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {
