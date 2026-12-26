@@ -37,13 +37,48 @@ Os dados antigos em arquivos JSON não são importados automaticamente, exceto p
 
 ## Bloqueios antes de produção
 
-- Substituir o placeholder `database_id` em `wrangler.jsonc` pelo ID real somente após revisão do ambiente.
-- Regenerar e validar `bun.lock` com Bun; ele ainda contém `@astrojs/vercel` e não reflete as dependências atuais.
-- Reconciliar esta branch com a branch de fundação, que recebeu commits posteriores.
-- Revisar autenticação, rate limits, concorrência do Cron e integridade dos fluxos D1.
-- Validar migrations em D1 local descartável e executar testes funcionais.
-- Configurar Secrets, variáveis e agendamento somente após aprovação.
-- Migrar os módulos e plugins restantes que ainda dependem de filesystem/Vercel.
+## Redirecionamentos administrativos migrados para D1
+
+A rota `/api/admin/plugins/redirects` passou a ler e gravar diretamente na tabela `redirects` do D1. O middleware do Worker já consulta essa mesma tabela para aplicar os redirecionamentos nas requisições públicas.
+
+- A API não lê nem grava mais `src/data/redirects.json`.
+- A sincronização de `vercel.json` foi removida desse fluxo.
+- A gravação substitui a lista em uma operação `batch` do D1.
+- Entradas são validadas: origem interna, destino em caminho ou URL HTTP(S), códigos 301/302/307/308, origens únicas e limite de 500 regras.
+- A rota retorna erro explícito se o binding `DB` não estiver configurado.
+
+O teste de redirecionamento do painel e a renomeação de categorias ainda precisam ser adaptados para ler/gravar no D1; portanto, esta etapa isolada não conclui a migração do módulo inteiro.
+
+### Teste de redirecionamentos
+
+A rota administrativa de teste foi adaptada para Cloudflare Workers:
+- remove a dependência de `readDataFile` e do filesystem;
+- usa `SITE_URL` do ambiente do Worker, com fallback para a origem da requisição;
+- aceita somente caminhos internos e rejeita URLs externas, evitando que a ferramenta seja usada para fazer requisições arbitrárias a outros hosts;
+- desativa cache na resposta.
+
+A renomeação de categorias ainda permanece pendente e continua dependente do modelo antigo de arquivos/posts.
+
+## Limitações ainda pendentes
+
+- O `database_id` do Wrangler é intencionalmente um placeholder e precisa ser substituído pelo ID real do D1 antes de qualquer deploy.
+- O arquivo `bun.lock` ainda precisa ser regenerado com Bun após a troca de dependências.
+- Não há workflow de CI no repositório e o build não foi executado neste ambiente.
+- As definições de sequências e alguns dados de remetente ainda são importados dos JSON versionados no build; a migração dessas configurações para D1 é uma etapa futura.
+- O agendamento Cron Trigger ainda precisa ser configurado na infraestrutura Cloudflare.
+- Outros módulos e plugins ainda contêm dependências de filesystem/Vercel e precisam ser migrados para D1/R2.
+- Nenhuma migração de dados pessoais legados foi executada.
+- Este PR não é deployável nem deve ser publicado.
+
+## Provisionamento (somente após concluir a migração)
+
+1. Criar o banco D1 `clickbanker-db` na conta Cloudflare.
+2. Criar o bucket R2 `clickbanker-uploads`.
+3. Preencher os identificadores reais no arquivo de configuração do Worker.
+4. Aplicar as migrações com `wrangler d1 migrations apply clickbanker-db --remote`.
+5. Configurar os Secrets e variáveis descritos acima.
+6. Configurar Cron Trigger e permissões de R2.
+7. Executar os testes de build, rotas públicas, autenticação, newsletter, tracking e painel antes de autorizar deploy.
 
 ## Segurança e dados existentes
 
