@@ -38,13 +38,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
     const marker = await env.DB.prepare("SELECT setting_json FROM app_settings WHERE setting_key='affiliate_products_imported'").first();
     if (!marker) {
       const seeds = Array.isArray(legacyProducts) ? (legacyProducts as Product[]).filter(validProduct) : [];
-      if (body.products.length === 0) {
-      const existing = await env.DB.prepare('SELECT slug FROM affiliate_products LIMIT 1').all();
-      if ((existing.results ?? []).length > 0) {
-        return json({ error: 'A lista vazia não pode desativar todos os produtos afiliados. Preserve os produtos ou faça a remoção individual pelo painel.' }, 409);
-      }
-    }
-    await env.DB.batch([
+      await env.DB.batch([
         ...seeds.map(p => env.DB.prepare('INSERT OR IGNORE INTO affiliate_products(slug,data_json,enabled) VALUES(?,?,?)')
           .bind(p.slug, JSON.stringify(p), p.enabled === false ? 0 : 1)),
         env.DB.prepare("INSERT INTO app_settings(setting_key,setting_json) VALUES('affiliate_products_imported','true') ON CONFLICT(setting_key) DO NOTHING"),
@@ -67,6 +61,12 @@ export const PUT: APIRoute = async ({ request, locals }) => {
         !body.products.every(validProduct) ||
         new Set(body.products.map((p: Product) => p.slug)).size !== body.products.length) {
       return json({ error: 'Lista de produtos inválida.' }, 400);
+    }
+    if (body.products.length === 0) {
+      const existing = await env.DB.prepare('SELECT slug FROM affiliate_products LIMIT 1').all();
+      if ((existing.results ?? []).length > 0) {
+        return json({ error: 'A lista vazia não pode desativar todos os produtos afiliados. Preserve os produtos ou faça a remoção individual pelo painel.' }, 409);
+      }
     }
     await env.DB.batch([
       env.DB.prepare('UPDATE affiliate_products SET enabled=0'),
