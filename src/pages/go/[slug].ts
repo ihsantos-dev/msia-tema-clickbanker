@@ -35,11 +35,10 @@ export const GET: APIRoute = async ({ params, request, locals }) => {
         if (parsed.slug === slug && parsed.active && parsed.hoplink) product = parsed;
       }
     } catch {
-      // Se o banco ainda não foi provisionado, usa o catálogo legado abaixo.
+      // Com D1 configurado, falhas de leitura devem falhar de forma segura.
     }
-  }
+  } else {
 
-  if (!product) {
     const products = readData('products.json', []) as Product[];
     product = Array.isArray(products)
       ? products.find(p => p.slug === slug && p.active && p.hoplink) ?? null
