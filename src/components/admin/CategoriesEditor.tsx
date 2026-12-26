@@ -2,12 +2,10 @@
 import { AlertCircle, Loader2, Plus, Trash2, Tag, X, Edit2, Package } from 'lucide-react';
 import { triggerToast } from './CmsToaster';
 import { confirmDialog } from './CmsDialog';
-import { githubApi } from '../../lib/adminApi';
 import { normalizeCategories, slugifyCategory, type CategoryEntry } from '../../lib/categorySlug';
 
 export default function CategoriesEditor() {
     const [categories, setCategories] = useState<CategoryEntry[]>([]);
-    const [fileSha, setFileSha] = useState('');
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -20,16 +18,13 @@ export default function CategoriesEditor() {
     const [modalError, setModalError] = useState('');
 
     useEffect(() => {
-        githubApi('read', 'src/data/categories.json')
-            .then(data => {
-                const parsed = JSON.parse(data?.content || "[]");
-                setCategories(normalizeCategories(parsed));
-                setFileSha(data.sha);
+        fetch('/api/admin/editor-data?type=categories', { cache: 'no-store' })
+            .then(async response => {
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Não foi possível carregar categorias.');
+                setCategories(normalizeCategories(data));
             })
-            .catch(err => {
-                if (err.message.includes('404')) setCategories([]);
-                else setError(err.message);
-            })
+            .catch(err => setError(err.message))
             .finally(() => setLoading(false));
     }, []);
 
@@ -90,13 +85,13 @@ export default function CategoriesEditor() {
         setError('');
         triggerToast('Sincronizando categorias...', 'progress', 20);
         try {
-            const data = await githubApi('write', 'src/data/categories.json', {
-                content: JSON.stringify(newList, null, 2),
-                sha: fileSha || undefined,
-                message: 'CMS: Update categories.json'
+            const response = await fetch('/api/admin/editor-data', {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'categories', data: newList }),
             });
-            setFileSha(data.sha);
-            triggerToast('Categorias atualizadas!', 'success', 100);
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Falha ao salvar categorias.');
+            triggerToast('Categorias salvas no D1!', 'success', 100);
         } catch (err: any) {
             setError('Não foi possível salvar as categorias. Verifique sua conexão.');
             triggerToast('Não foi possível salvar as categorias. Verifique sua conexão e tente novamente.', 'error');
@@ -139,8 +134,8 @@ export default function CategoriesEditor() {
             return;
         }
 
-        // Se mudou só descrição/slug (mesmo nome), update local — não precisa cascade
-        if (sameName) {
+        // Alteração somente da descrição pode ser salva sem atualizar artigos.
+        if (sameName && sameSlug) {
             const arr = [...categories];
             arr[editingIndex] = description ? { name, slug, description } : { name, slug };
             setCategories(arr);
@@ -174,8 +169,6 @@ export default function CategoriesEditor() {
             if (data.postsUpdated) parts.push(`${data.postsUpdated} post(s) atualizado(s)`);
             if (data.redirectsCreated) parts.push(`redirect 301 criado`);
             triggerToast(parts.join(' · '), 'success', 100);
-            // Recarrega sha do categories.json
-            githubApi('read', 'src/data/categories.json').then(d => setFileSha(d.sha)).catch(() => { });
         } catch (err: any) {
             setError('Não foi possível renomear a categoria. Verifique sua conexão.');
             triggerToast('Não foi possível renomear a categoria. Tente novamente.', 'error');

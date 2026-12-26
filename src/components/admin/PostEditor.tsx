@@ -4,9 +4,10 @@ import { parseVideoUrl } from '../../lib/videoEmbed';
 import { normalizeCategories } from '../../lib/categorySlug';
 import { marked } from 'marked';
 import { triggerToast } from './CmsToaster';
-import { githubApi } from '../../lib/adminApi';
 import { yamlEscape } from '../../lib/yamlEscape';
 import { renderShortcodes } from '../../lib/shortcodes';
+import { isSafeImageSource } from '../../lib/safeImageSource';
+
 
 interface PostEditorProps {
     filePath: string | null; // null = novo post
@@ -22,32 +23,22 @@ export default function PostEditor({ filePath }: PostEditorProps) {
     const [allProducts, setAllProducts] = useState<any[]>([]);
     const [fileSha, setFileSha] = useState('');
     const [isPreview, setIsPreview] = useState(false);
-    const [pendingUploads, setPendingUploads] = useState<Record<string, File>>({});
     const [QuillEditor, setQuillEditor] = useState<any>(null);
     const quillRef = React.useRef<any>(null);
 
-    const insertImageInEditor = (file: File) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-            const dataUrl = reader.result as string;
-            const editor = quillRef.current?.getEditor?.();
-            if (!editor) return;
-            const range = editor.getSelection(true);
-            editor.insertEmbed(range?.index ?? editor.getLength(), 'image', dataUrl, 'user');
-            editor.setSelection((range?.index ?? 0) + 1, 0);
-        };
-        reader.readAsDataURL(file);
-    };
-
     const handleImageButton = () => {
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.accept = 'image/*';
-        input.onchange = () => {
-            const f = input.files?.[0];
-            if (f) insertImageInEditor(f);
-        };
-        input.click();
+        const url = window.prompt('Cole a URL HTTPS da imagem ou o caminho de um arquivo em /public:');
+        if (!url) return;
+        const value = url.trim();
+        if (!isSafeImageSource(value)) {
+            triggerToast('Use uma URL HTTPS ou um caminho iniciado por / para um arquivo em public.', 'error');
+            return;
+        }
+        const editor = quillRef.current?.getEditor?.();
+        if (!editor) return;
+        const range = editor.getSelection(true);
+        editor.insertEmbed(range?.index ?? editor.getLength(), 'image', value, 'user');
+        editor.setSelection((range?.index ?? 0) + 1, 0);
     };
 
     // ===== Inserção de shortcodes no editor =====
@@ -157,73 +148,60 @@ export default function PostEditor({ filePath }: PostEditorProps) {
         import('react-quill-new/dist/quill.snow.css' as any);
     }, []);
 
+    // Recebe o rascunho gerado pela IA uma única vez e o converte para HTML do editor.
+    useEffect(() => {
+        try {
+            const stored = sessionStorage.getItem('clickbanker_ai_draft');
+            if (!stored) return;
+            sessionStorage.removeItem('clickbanker_ai_draft');
+            const draft = JSON.parse(stored);
+            if (!draft || typeof draft.title !== 'string' || typeof draft.content !== 'string') return;
+            Promise.resolve(marked.parse(draft.content)).then((html) => {
+                setPost(current => ({
+                    ...current,
+                    title: draft.title,
+                    slug: typeof draft.slug === 'string' ? draft.slug : '',
+                    author: typeof draft.author === 'string' ? draft.author : '',
+                    category: typeof draft.category === 'string' ? draft.category : '',
+                    content: String(html),
+                    draft: true,
+                    description: typeof draft.description === 'string' && draft.description.trim() ? draft.description.trim() : (current.description || draft.title),
+                }));
+            });
+        } catch {
+            setError('Não foi possível carregar o rascunho gerado pela IA.');
+        }
+    }, []);
+
     useEffect(() => {
         const loadData = async () => {
             try {
-                const [authRes, catRes, prodRes] = await Promise.allSettled([
-                    githubApi('read', 'src/data/authors.json'),
-                    githubApi('read', 'src/data/categories.json'),
-                    githubApi('read', 'src/data/products.json'),
+                const [authRes, catRes, prodRes] = await Promise.all([
+                    fetch('/api/admin/editor-data?type=authors', { cache: 'no-store' }),
+                    fetch('/api/admin/editor-data?type=categories', { cache: 'no-store' }),
+                    fetch('/api/admin/products', { cache: 'no-store' }),
                 ]);
-                if (authRes.status === 'fulfilled') { const p = JSON.parse(authRes.value?.content || "{}"); if (Array.isArray(p)) setAuthors(p); }
-                if (catRes.status === 'fulfilled') { const p = JSON.parse(catRes.value?.content || "[]"); setDynamicCategories(normalizeCategories(p).map((c) => c.name)); }
-                if (prodRes.status === 'fulfilled') { const p = JSON.parse(prodRes.value?.content || "[]"); if (Array.isArray(p)) setAllProducts(p.filter((x: any) => x.active !== false)); }
+                if (authRes.ok) { const data = await authRes.json(); if (Array.isArray(data)) setAuthors(data); }
+                if (catRes.ok) { const data = await catRes.json(); setDynamicCategories(normalizeCategories(data).map((c) => c.name)); }
+                if (prodRes.ok) { const data = await prodRes.json(); if (Array.isArray(data.products)) setAllProducts(data.products.filter((x: any) => x.active !== false)); }
 
                 if (isEditing && filePath) {
-                    const fileData = await githubApi('read', filePath);
-                    setFileSha(fileData.sha);
-                    const text = fileData.content;
-                    const match = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-                    if (match) {
-                        const fm = match[1];
-                        const body = match[2].trim();
-                        const extract = (key: string) => { const m = fm.match(new RegExp(`^${key}:\\s*(?:"([^"]*)"|'([^']*)'|(.*))$`, 'm')); return m ? (m[1] || m[2] || m[3] || '').trim() : ''; };
-                        // Extrai listas YAML estilo "- item\n  - item"
-                        const extractList = (key: string): string[] => {
-                            const re = new RegExp(`^${key}:\\s*\\n((?:\\s+-\\s+.*\\n?)+)`, 'm');
-                            const m = fm.match(re);
-                            if (!m) {
-                                // tenta formato inline "[a, b, c]"
-                                const inline = fm.match(new RegExp(`^${key}:\\s*\\[([^\\]]+)\\]`, 'm'));
-                                if (inline) return inline[1].split(',').map(s => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
-                                return [];
-                            }
-                            return m[1].split('\n')
-                                .map(line => line.trim())
-                                .filter(line => line.startsWith('-'))
-                                .map(line => line.replace(/^-\s*/, '').replace(/^["']|["']$/g, '').trim())
-                                .filter(Boolean);
-                        };
-                        const isHtml = /^\s*<[a-z][\s\S]*>/i.test(body);
-                        const parsedHtml = isHtml ? body : await marked.parse(body);
-                        const rawPubDate = extract('pubDate');
-                        if (rawPubDate) setOriginalPubDateISO(rawPubDate);
-                        const rawUpdated = extract('updatedDate');
-                        const rawAffiliate = extract('affiliate');
-                        setPost({
-                            title: extract('title'),
-                            slug: filePath.split('/').pop()?.replace('.md', '') || '',
-                            description: extract('description'),
-                            pubDate: rawPubDate ? formatDateForInput(rawPubDate) : new Date().toISOString().split('T')[0],
-                            updatedDate: rawUpdated ? formatDateForInput(rawUpdated) : '',
-                            heroImage: extract('heroImage'),
-                            category: extract('category') || 'Geral',
-                            author: extract('author'),
-                            draft: extract('draft') === 'true',
-                            content: parsedHtml,
-                            productSlug: extract('productSlug'),
-                            comparedProductSlugs: extractList('comparedProductSlugs'),
-                            featuredProductSlugs: extractList('featuredProductSlugs'),
-                            affiliate: rawAffiliate === '' ? true : (rawAffiliate !== 'false'),
-                            videoUrl: extract('videoUrl'),
-                            videoPosition: (() => {
-                                const v = extract('videoPosition');
-                                return v === 'hero' || v === 'inline' ? v : 'after-hero';
-                            })(),
-                        });
-                    } else {
-                        setPost(p => ({ ...p, content: String(marked.parse(text)), slug: filePath.split('/').pop()?.replace('.md', '') || '' }));
-                    }
+                    const slug = filePath.split('/').pop()?.replace('.md', '') || '';
+                    const response = await fetch(`/api/admin/posts/${encodeURIComponent(slug)}`, { cache: 'no-store' });
+                    const article = await response.json();
+                    if (!response.ok) throw new Error(article.error || 'Não foi possível carregar o artigo.');
+                    const meta = article.metadata || {};
+                    setOriginalPubDateISO(article.pubDate || '');
+                    setPost({
+                        title: article.title || '', slug: article.slug, description: article.description || '',
+                        pubDate: formatDateForInput(article.pubDate), updatedDate: article.updatedDate ? formatDateForInput(article.updatedDate) : '',
+                        heroImage: article.heroImage || '', category: article.category || 'Geral', author: article.author || '',
+                        draft: article.draft === true, content: article.content || '',
+                        productSlug: meta.productSlug || '', comparedProductSlugs: Array.isArray(meta.comparedProductSlugs) ? meta.comparedProductSlugs : [],
+                        featuredProductSlugs: Array.isArray(meta.featuredProductSlugs) ? meta.featuredProductSlugs : [],
+                        affiliate: meta.affiliate !== false, videoUrl: meta.videoUrl || '',
+                        videoPosition: meta.videoPosition === 'hero' || meta.videoPosition === 'inline' ? meta.videoPosition : 'after-hero',
+                    });
                 }
             } catch (err: any) {
                 setError(err.message);
@@ -240,96 +218,38 @@ export default function PostEditor({ filePath }: PostEditorProps) {
         setPost(p => ({ ...p, title: val, slug: isEditing ? p.slug : slugify(val) }));
     };
 
-    const fileToBase64 = (file: File): Promise<string> => new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve((reader.result as string).split(',')[1]);
-        reader.onerror = error => reject(error);
-        reader.readAsDataURL(file);
-    });
-
-    const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>, uiKey: string) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        setPendingUploads(prev => ({ ...prev, [uiKey]: file }));
-        if (uiKey === 'heroImage') setPost(p => ({ ...p, heroImage: URL.createObjectURL(file) }));
-        e.target.value = '';
-    };
-
-    const extractAndUploadInlineImages = async (html: string) => {
-        const imgRegex = /<img[^>]+src="data:image\/([^;]+);base64,([^"]+)"[^>]*>/g;
-        let modifiedHtml = html;
-        const matches = [...html.matchAll(imgRegex)];
-        for (const m of matches) {
-            const ext = m[1]; const base64Content = m[2];
-            const ghPath = `public/uploads/${Date.now()}-${Math.random().toString(36).substring(7)}.${ext}`;
-            await githubApi('write', ghPath, { content: base64Content, isBase64: true, message: `Upload imagem inline ${ghPath}` });
-            modifiedHtml = modifiedHtml.replace(`data:image/${ext};base64,${base64Content}`, ghPath.replace('public', ''));
-        }
-        return modifiedHtml;
-    };
-
     const handleSave = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
         if (!post.title || !post.slug) { setError('Título e Slug (URL) são obrigatórios.'); return; }
         setSaving(true); setError('');
         triggerToast('Processando e salvando artigo...', 'progress', 20);
         try {
-            let finalHeroImage = post.heroImage;
-            if (pendingUploads['heroImage']) {
-                const fileObj = pendingUploads['heroImage'];
-                const base64Content = await fileToBase64(fileObj);
-                const fileExt = fileObj.name.split('.').pop() || 'jpg';
-                const ghPath = `public/uploads/${Date.now()}-blog-cover.${fileExt}`;
-                await githubApi('write', ghPath, { content: base64Content, isBase64: true, message: `Upload capa blog ${ghPath}` });
-                finalHeroImage = ghPath.replace('public', '');
-            }
-            const cleanedContent = post.content.replace(/&nbsp;/g, ' ').replace(/\u00A0/g, ' ');
-            const finalHtmlContent = await extractAndUploadInlineImages(cleanedContent);
-            // Preserva ISO original se aluno nao mudou a data; caso contrario usa data + horario atual (garante ordenacao por minuto)
+            const finalHeroImage = post.heroImage.trim();
+            if (!isSafeImageSource(finalHeroImage)) throw new Error('A imagem de capa deve usar URL HTTPS ou um caminho seguro de arquivo em /public.');
+            const finalHtmlContent = post.content.replace(/&nbsp;/g, ' ').replace(/\u00A0/g, ' ');
+            if (/src=["']data:image\//i.test(finalHtmlContent)) throw new Error('O artigo contém imagem em base64. Remova-a e reinsira usando URL HTTPS ou um arquivo em /public.');
             let finalPubDate = post.pubDate;
-            if (originalPubDateISO && originalPubDateISO.split('T')[0] === post.pubDate) {
-                finalPubDate = originalPubDateISO;
-            } else if (/^\d{4}-\d{2}-\d{2}$/.test(post.pubDate)) {
-                finalPubDate = `${post.pubDate}T${new Date().toISOString().slice(11, 19)}.000Z`;
-            }
-            // Constrói frontmatter dinâmico — só inclui campos preenchidos pra manter posts limpos
-            const fmLines: string[] = [
-                `title: "${yamlEscape(post.title)}"`,
-                `description: "${yamlEscape(post.description)}"`,
-                `pubDate: "${finalPubDate}"`,
-            ];
-            if (post.updatedDate) fmLines.push(`updatedDate: "${post.updatedDate}"`);
-            fmLines.push(`heroImage: "${yamlEscape(finalHeroImage)}"`);
-            fmLines.push(`category: "${yamlEscape(post.category)}"`);
-            fmLines.push(`author: "${yamlEscape(post.author)}"`);
-            fmLines.push(`draft: ${post.draft}`);
-
-            // Afiliado fields
-            if (post.productSlug) fmLines.push(`productSlug: "${post.productSlug}"`);
-            if (post.comparedProductSlugs.length > 0) {
-                fmLines.push('comparedProductSlugs:');
-                post.comparedProductSlugs.forEach(s => fmLines.push(`  - ${s}`));
-            }
-            if (post.featuredProductSlugs.length > 0) {
-                fmLines.push('featuredProductSlugs:');
-                post.featuredProductSlugs.forEach(s => fmLines.push(`  - ${s}`));
-            }
-            // Sempre escreve affiliate (default true; usuário pode desligar)
-            fmLines.push(`affiliate: ${post.affiliate}`);
-
-            // Video fields (só escreve se URL preenchida)
-            if (post.videoUrl?.trim()) {
-                fmLines.push(`videoUrl: "${yamlEscape(post.videoUrl.trim())}"`);
-                fmLines.push(`videoPosition: "${post.videoPosition || 'after-hero'}"`);
-            }
-
-            const markdown = `---\n${fmLines.join('\n')}\n---\n${finalHtmlContent}`;
-            const targetPath = `src/content/blog/${post.slug}.md`;
-            const res = await githubApi('write', targetPath, { content: markdown, sha: fileSha || undefined, message: `CMS: ${isEditing ? 'Edição' : 'Criação'} do artigo ${post.slug}` });
-            if (res.sha) setFileSha(res.sha);
-            setPendingUploads({});
-            triggerToast('Artigo salvo com sucesso!', 'success', 100);
-            if (!isEditing) setTimeout(() => { window.location.href = '/admin/posts'; }, 1500);
+            if (originalPubDateISO && originalPubDateISO.split('T')[0] === post.pubDate) finalPubDate = originalPubDateISO;
+            else if (/^\d{4}-\d{2}-\d{2}$/.test(post.pubDate)) finalPubDate = `${post.pubDate}T${new Date().toISOString().slice(11, 19)}.000Z`;
+            const article = {
+                slug: post.slug, title: post.title, description: post.description, pubDate: finalPubDate,
+                updatedDate: post.updatedDate || null, heroImage: finalHeroImage, category: post.category,
+                author: post.author, draft: post.draft, content: finalHtmlContent,
+                metadata: { productSlug: post.productSlug, comparedProductSlugs: post.comparedProductSlugs,
+                    featuredProductSlugs: post.featuredProductSlugs, affiliate: post.affiliate,
+                    videoUrl: post.videoUrl, videoPosition: post.videoPosition },
+            };
+            const existingSlug = filePath ? filePath.split('/').pop()!.replace('.md', '') : '';
+            const endpoint = isEditing ? `/api/admin/posts/${encodeURIComponent(existingSlug)}` : '/api/admin/posts';
+            const response = await fetch(endpoint, { method: isEditing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(article) });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Não foi possível salvar o artigo no D1.');
+            setPost(p => ({ ...p, heroImage: finalHeroImage }));
+            triggerToast('Artigo salvo no banco de dados!', 'success', 100);
+            if (!isEditing) setTimeout(() => { window.location.href = '/admin/posts'; }, 1000);
+            else if (existingSlug !== post.slug) setTimeout(() => {
+                window.location.href = `/admin/posts/edit?file=${encodeURIComponent(`src/content/blog/${post.slug}.md`)}`;
+            }, 500);
         } catch (err: any) {
             setError(err.message); triggerToast(`Erro: ${err.message}`, 'error');
         } finally { setSaving(false); }
@@ -375,7 +295,7 @@ export default function PostEditor({ filePath }: PostEditorProps) {
                     </button>
                     <button onClick={handleSave} disabled={saving} className="bg-primary hover:bg-primary disabled:opacity-50 text-white px-5 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-all shadow-sm shadow-primary/20">
                         {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                        {saving ? 'Salvando...' : <><Save className="w-4 h-4" /> {isEditing ? 'Salvar' : 'Publicar'}</>}
+                        {saving ? 'Salvando...' : <><Save className="w-4 h-4" /> {isEditing ? 'Salvar' : post.draft ? 'Salvar rascunho' : 'Publicar'}</>}
                     </button>
                 </div>
             </div>
@@ -657,7 +577,7 @@ export default function PostEditor({ filePath }: PostEditorProps) {
                                 {authors.length > 0 ? (
                                     <select value={post.author} onChange={e => setPost(p => ({ ...p, author: e.target.value }))} className={inputClass}>
                                         <option value="">Selecionar autor...</option>
-                                        {authors.map(a => <option key={a.id} value={a.name}>{a.name}</option>)}
+                                        {authors.map(a => <option key={a.id || a.name} value={a.id || a.name}>{a.name}</option>)}
                                     </select>
                                 ) : (
                                     <input type="text" value={post.author} onChange={e => setPost(p => ({ ...p, author: e.target.value }))} className={inputClass} placeholder="Nome do autor" />
@@ -669,24 +589,9 @@ export default function PostEditor({ filePath }: PostEditorProps) {
                     {/* Hero Image */}
                     <div className="bg-white p-5 rounded-2xl border border-border shadow-sm">
                         <h3 className="font-bold text-ink-muted text-sm border-b border-elev pb-3 mb-4">Imagem de Capa</h3>
-                        <label className="group relative border-2 border-dashed border-border hover:border-primary bg-elev hover:bg-primary-soft rounded-xl flex flex-col items-center justify-center cursor-pointer transition-all text-center overflow-hidden" style={{ minHeight: '120px' }}>
-                            <input type="file" accept="image/*" className="hidden" onChange={e => handleFileSelect(e, 'heroImage')} />
-                            {post.heroImage ? (
-                                <>
-                                    <img src={post.heroImage} alt="Capa" className="absolute inset-0 w-full h-full object-cover group-hover:opacity-60 transition-opacity" />
-                                    <div className="absolute inset-0 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-white/20">
-                                        <ImageIcon className="w-8 h-8 text-ink" />
-                                        <span className="text-xs font-bold text-ink mt-1">Trocar imagem</span>
-                                    </div>
-                                </>
-                            ) : (
-                                <div className="py-6 flex flex-col items-center text-ink-faint group-hover:text-primary transition-colors">
-                                    <ImageIcon className="w-8 h-8 mb-2" />
-                                    <span className="text-xs font-bold">Enviar imagem de capa</span>
-                                </div>
-                            )}
-                        </label>
-                        {pendingUploads['heroImage'] && <span className="text-[10px] text-primary font-bold block mt-2">Upload pendente — será enviado ao salvar</span>}
+                        {post.heroImage && <img src={post.heroImage} alt="Prévia da capa" className="w-full max-h-40 object-cover rounded-lg mb-3" />}
+                        <input type="text" value={post.heroImage} onChange={e => setPost(current => ({ ...current, heroImage: e.target.value }))} placeholder="https://... ou /images/capa.webp" className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm" />
+                        <p className="text-[10px] text-ink-faint mt-2">Use URL HTTPS ou arquivo colocado em /public. Upload direto está desativado sem R2.</p>
                     </div>
 
                     {/* Afiliado — Produtos */}

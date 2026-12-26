@@ -2,15 +2,12 @@
  * SettingsSEO.tsx — Plugin SEO Toolkit
  *
  * Configura dados da organização e schemas JSON-LD.
- * Salva em src/data/pluginsConfig.json via githubApi().
  */
 
 import { useState, useEffect } from 'react';
 import { Save, Loader2, AlertCircle, Plus, Trash2 } from 'lucide-react';
-import { githubApi } from '../../lib/adminApi';
 import { triggerToast } from '../../components/admin/CmsToaster';
 
-const CONFIG_PATH = 'src/data/pluginsConfig.json';
 
 export default function SettingsSEO() {
   const [enabled, setEnabled] = useState(true);
@@ -20,18 +17,20 @@ export default function SettingsSEO() {
   const [articleSchema, setArticleSchema] = useState(true);
   const [breadcrumbSchema, setBreadcrumbSchema] = useState(true);
   const [websiteSchema, setWebsiteSchema] = useState(true);
-  const [fileSha, setFileSha] = useState('');
   const [fullConfig, setFullConfig] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    githubApi('read', CONFIG_PATH)
+    fetch('/api/admin/editor-data?type=pluginSettings', { credentials: 'include', cache: 'no-store' }).then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Falha ao carregar configurações.');
+        return { content: JSON.stringify(data), sha: '' };
+    })
       .then(data => {
         const config = JSON.parse(data.content);
         setFullConfig(config);
-        setFileSha(data.sha);
         const sc = config?.seo;
         if (sc) {
           setEnabled(sc.enabled !== false);
@@ -61,12 +60,13 @@ export default function SettingsSEO() {
         ...fullConfig,
         seo: { enabled, orgName, orgLogo, sameAs: cleanSameAs, articleSchema, breadcrumbSchema, websiteSchema },
       };
-      const res = await githubApi('write', CONFIG_PATH, {
-        content: JSON.stringify(updated, null, 4),
-        sha: fileSha,
-        message: 'CMS: Update SEO settings',
+      const response = await fetch('/api/admin/editor-data', {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'pluginSettings', data: updated }),
       });
-      setFileSha(res.sha || fileSha);
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Falha ao salvar configurações no D1.');
       setFullConfig(updated);
       triggerToast('SEO Toolkit configurado!', 'success', 100);
     } catch (err: any) {

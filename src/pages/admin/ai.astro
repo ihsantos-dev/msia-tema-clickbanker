@@ -2,74 +2,25 @@
 export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import AIPostGenerator from '../../plugins/ai-generator/AIPostGenerator';
-import SettingsAI from '../../plugins/ai-generator/SettingsAI';
 import { readData } from '../../lib/readData';
 
 const authorsRaw = readData<any[]>('authors.json', []);
 const categoriesRaw = readData<any[]>('categories.json', []);
-const pluginsConfig = readData<any>('pluginsConfig.json', {});
 
-// Normaliza autores para o formato {slug, name} esperado pelo componente
 const authors = authorsRaw.map((a: any) => ({ slug: a.id || a.slug, name: a.name }));
-
-// Categorias: aceita string OU objeto {name, slug} (schema mudou pelo mass-fix #19)
 const categories = categoriesRaw.map((c: any) => typeof c === 'string' ? { slug: c, name: c } : { slug: c.slug || c.name, name: c.name });
-
-// Abre em Configurações se não há API key
-const hasApiKey = !!(pluginsConfig?.ai?.apiKey);
-const defaultTab = hasApiKey ? 'generate' : 'settings';
 ---
 <AdminLayout title="Gerar posts com IA" activeSection="ai">
-    <div class="mb-8">
-        <h1 class="text-2xl font-bold text-ink">Gerar posts com IA</h1>
-        <p class="text-ink-muted mt-1">Gere posts completos automaticamente e configure as chaves de API.</p>
-    </div>
-
-    <!-- Tabs -->
     <div class="mb-6">
-        <div class="flex gap-1 bg-elev rounded-xl p-1 w-fit">
-            <button
-                id="tab-generate"
-                onclick="showTab('generate')"
-                class={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${defaultTab === 'generate' ? 'bg-white text-primary shadow-sm' : 'text-ink-muted hover:text-ink'}`}
-            >
-                ✨ Gerar Post
-            </button>
-            <button
-                id="tab-settings"
-                onclick="showTab('settings')"
-                class={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${defaultTab === 'settings' ? 'bg-white text-primary shadow-sm' : 'text-ink-muted hover:text-ink'}`}
-            >
-                ⚙️ Configurações{!hasApiKey && <span class="ml-1.5 w-2 h-2 bg-primary rounded-full inline-block"></span>}
-            </button>
-        </div>
+        <h1 class="text-2xl font-bold text-ink">Gerar posts com IA</h1>
+        <p class="text-ink-muted mt-1">Gere rascunhos com Cloudflare Workers AI e revise antes de salvar.</p>
     </div>
 
-    <div id="panel-generate" class={defaultTab === 'generate' ? '' : 'hidden'}>
-        <AIPostGenerator client:load authors={authors} categories={categories} />
+    <div class="mb-6 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+        <strong>IA configurada pelo ambiente Cloudflare.</strong>
+        A geração usa o binding Workers AI do Worker. Não informe nem salve chaves de IA neste painel ou em arquivos do GitHub.
+        Configure o binding <code>AI</code> e, se necessário, a variável <code>AI_TEXT_MODEL</code> no ambiente Cloudflare.
     </div>
-    <div id="panel-settings" class={defaultTab === 'settings' ? '' : 'hidden'}>
-        <SettingsAI client:load />
-    </div>
+
+    <AIPostGenerator client:load authors={authors} categories={categories} />
 </AdminLayout>
-
-<script is:inline>
-function showTab(tab) {
-    var generate = document.getElementById('panel-generate');
-    var settings = document.getElementById('panel-settings');
-    var tabGenerate = document.getElementById('tab-generate');
-    var tabSettings = document.getElementById('tab-settings');
-
-    if (tab === 'generate') {
-        generate.classList.remove('hidden');
-        settings.classList.add('hidden');
-        tabGenerate.className = 'px-4 py-2 rounded-lg text-sm font-semibold transition-all bg-white text-primary shadow-sm';
-        tabSettings.className = 'px-4 py-2 rounded-lg text-sm font-semibold transition-all text-ink-muted hover:text-ink';
-    } else {
-        generate.classList.add('hidden');
-        settings.classList.remove('hidden');
-        tabGenerate.className = 'px-4 py-2 rounded-lg text-sm font-semibold transition-all text-ink-muted hover:text-ink';
-        tabSettings.className = 'px-4 py-2 rounded-lg text-sm font-semibold transition-all bg-white text-primary shadow-sm';
-    }
-}
-</script>

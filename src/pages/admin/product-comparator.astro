@@ -1,0 +1,12 @@
+---
+export const prerender = false;
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import ProductComparisonAssistant from '../../components/admin/ProductComparisonAssistant';
+---
+<AdminLayout title="Comparador inteligente" activeSection="product-comparator">
+  <div class="mb-6">
+    <h1 class="text-2xl font-bold text-ink">Comparador inteligente</h1>
+    <p class="mt-1 text-sm text-ink-muted">Transforme os dados do catálogo em análises comparativas revisáveis.</p>
+  </div>
+  <ProductComparisonAssistant client:load />
+</AdminLayout>

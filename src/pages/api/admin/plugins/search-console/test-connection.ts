@@ -8,9 +8,33 @@ import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../../lib/auth';
 import { parseServiceAccountJson, getAccessToken, verifySiteAccess } from '../../../../../plugins/search-console/gsc-api';
 
+
+async function readJsonLimited(request: Request): Promise<any | null> {
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (declared > 4096) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 4096) { await reader.cancel(); return null; }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try { return JSON.parse(new TextDecoder().decode(bytes)); } catch { return null; }
+}
+
 export const prerender = false;
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, locals }) => {
+    const env = (locals as any).runtime?.env ?? {};
     try {
         const cookieHeader = request.headers.get('cookie') || '';
         const cookies = Object.fromEntries(
@@ -19,17 +43,18 @@ export const POST: APIRoute = async ({ request }) => {
                 return [k, decodeURIComponent(v.join('='))];
             })
         );
-        if (!await validateSession(cookies['admin_session'])) {
+        if (!await validateSession(cookies['admin_session'], env.ADMIN_SESSION_SECRET)) {
             return new Response(JSON.stringify({ success: false, message: 'Não autorizado.' }), {
                 status: 401, headers: { 'Content-Type': 'application/json' },
             });
         }
 
-        const { serviceAccountJson, siteUrl } = await request.json();
-
-        if (!serviceAccountJson?.trim()) {
-            return new Response(JSON.stringify({ success: false, message: 'Cole o JSON do service account antes de testar.' }), {
-                status: 400, headers: { 'Content-Type': 'application/json' },
+        const body = await readJsonLimited(request);
+        if (!body) return new Response(JSON.stringify({ success: false, message: 'Corpo JSON inválido ou maior que 4 KB.' }), { status: 413, headers: { 'Content-Type': 'application/json' } });
+        const { siteUrl } = body;
+        if (typeof env.GSC_SERVICE_ACCOUNT_JSON !== 'string' || !env.GSC_SERVICE_ACCOUNT_JSON.trim()) {
+            return new Response(JSON.stringify({ success: false, message: 'Configure o Secret GSC_SERVICE_ACCOUNT_JSON na Cloudflare antes de testar.' }), {
+                status: 503, headers: { 'Content-Type': 'application/json' },
             });
         }
         if (!siteUrl?.trim()) {
@@ -38,7 +63,7 @@ export const POST: APIRoute = async ({ request }) => {
             });
         }
 
-        const credentials = parseServiceAccountJson(serviceAccountJson);
+        const credentials = parseServiceAccountJson(env.GSC_SERVICE_ACCOUNT_JSON);
         const token = await getAccessToken(credentials);
         const permissionLevel = await verifySiteAccess(siteUrl.trim(), token);
 

@@ -54,6 +54,7 @@ export default function AIPostGenerator({ authors, categories }: Props) {
     const [isGenerating, setIsGenerating] = useState(false);
     const [progress, setProgress] = useState('');
     const [error, setError] = useState('');
+    const [generatedDraft, setGeneratedDraft] = useState('');
 
     useEffect(() => { setIsMounted(true); }, []);
 
@@ -124,11 +125,12 @@ export default function AIPostGenerator({ authors, categories }: Props) {
         }
 
         setError('');
+        setGeneratedDraft('');
         setIsGenerating(true);
         setProgress('Conectando ao servidor...');
 
         try {
-            const response = await fetch('/api/admin/plugins/ai/generate', {
+            const response = await fetch('/api/admin/plugins/ai/generate-draft', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -140,41 +142,14 @@ export default function AIPostGenerator({ authors, categories }: Props) {
                 }),
             });
 
-            if (!response.ok) {
-                const err = await response.json().catch(() => ({}));
-                throw new Error(err.error || `Erro ${response.status}`);
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok || !result.success) {
+                throw new Error(result.error || `Erro ${response.status}`);
             }
+            setGeneratedDraft(typeof result.content === 'string' ? result.content : '');
+            setProgress('Rascunho gerado. Revise o conteúdo antes de salvar ou publicar.');
+            triggerToast('Rascunho gerado com sucesso. Nada foi publicado.', 'success');
 
-            const reader = response.body?.getReader();
-            const decoder = new TextDecoder();
-            let buffer = '';
-
-            if (reader) {
-                while (true) {
-                    const { done, value } = await reader.read();
-                    if (done) break;
-                    buffer += decoder.decode(value, { stream: true });
-                    const lines = buffer.split('\n');
-                    buffer = lines.pop() || '';
-                    for (const line of lines) {
-                        if (line.startsWith('data: ')) {
-                            try {
-                                const data = JSON.parse(line.slice(6));
-                                if (data.step === 'progress') setProgress(data.message);
-                                if (data.step === 'done') {
-                                    setProgress('Post publicado com sucesso!');
-                                    triggerToast(`Post "${data.title}" publicado!`, 'success');
-                                    setTimeout(() => { window.location.href = '/admin/posts'; }, 2000);
-                                    return;
-                                }
-                                if (data.step === 'error') throw new Error(data.error);
-                            } catch (e) {
-                                if (e instanceof Error && e.message !== 'Unexpected end of JSON input') throw e;
-                            }
-                        }
-                    }
-                }
-            }
         } catch (err: any) {
             setError(err.message || 'Erro ao gerar post');
             setProgress('');
@@ -274,7 +249,7 @@ export default function AIPostGenerator({ authors, categories }: Props) {
                         <label className="block text-sm font-medium text-slate-700 mb-1.5">Autor *</label>
                         <select value={author} onChange={e => setAuthor(e.target.value)} className={inputClass}>
                             <option value="">Selecione um autor</option>
-                            {authors.map(a => <option key={a.slug} value={a.slug}>{a.name}</option>)}
+                            {authors.map(a => <option key={a.id || a.slug || a.name} value={a.id || a.slug || a.name}>{a.name}</option>)}
                         </select>
                     </div>
                     <div>
@@ -392,6 +367,36 @@ export default function AIPostGenerator({ authors, categories }: Props) {
                 </div>
             )}
 
+            {generatedDraft && (
+                <div className="bg-white rounded-2xl border border-violet-200 shadow-sm p-6 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                        <div>
+                            <h3 className="font-bold text-slate-800">Rascunho gerado pela IA</h3>
+                            <p className="text-xs text-slate-500">Edite o Markdown abaixo. Este conteúdo ainda não foi salvo nem publicado.</p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            <button type="button" onClick={() => navigator.clipboard.writeText(generatedDraft).then(() => triggerToast('Rascunho copiado.', 'success')).catch(() => setError('Não foi possível copiar o rascunho.'))} className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">Copiar texto</button>
+                            <button type="button" onClick={() => {
+                                try {
+                                    const selectedAuthor = authors.find(item => item.id === author || item.slug === author || item.name === author);
+                                    const selectedCategory = categories.find(item => item.slug === category);
+                                    sessionStorage.setItem('clickbanker_ai_draft', JSON.stringify({
+                                        title, slug,
+                                        author: selectedAuthor?.id || selectedAuthor?.slug || author,
+                                        category: selectedCategory?.name || category,
+                                        content: generatedDraft,
+                                    }));
+                                    window.location.assign('/admin/posts/new');
+                                } catch {
+                                    setError('Não foi possível transferir o rascunho para o editor. Copie o texto e tente novamente.');
+                                }
+                            }} className="px-3 py-2 rounded-lg bg-violet-600 text-xs font-semibold text-white hover:bg-violet-700">Abrir no editor de artigos</button>
+                        </div>
+                    </div>
+                    <textarea value={generatedDraft} onChange={e => setGeneratedDraft(e.target.value)} rows={24} className="w-full rounded-xl border border-slate-200 bg-slate-50 p-4 font-mono text-sm text-slate-800 focus:outline-none focus:border-violet-500" />
+                </div>
+            )}
+
             {/* Erro */}
             {error && (
                 <div className="p-4 bg-red-50 text-red-700 border-l-4 border-red-500 text-sm font-medium rounded-r-xl flex gap-2">
@@ -407,10 +412,10 @@ export default function AIPostGenerator({ authors, categories }: Props) {
                             {isGenerating ? <Sparkles className="w-5 h-5 text-violet-600 animate-pulse" /> : <span>✅</span>}
                         </div>
                         <div>
-                            <p className="font-bold text-slate-800">{isGenerating ? 'Criando seu post...' : 'Concluído!'}</p>
+                            <p className="font-bold text-slate-800">{isGenerating ? 'Gerando rascunho...' : 'Rascunho pronto para revisão'}</p>
                             <p className="text-sm text-slate-500 mt-1">{progress}</p>
                             <p className="text-xs text-slate-400 mt-1.5">
-                                {isGenerating ? 'Aguarde enquanto a IA escreve cada seção. Isso pode levar alguns minutos.' : 'Redirecionando para a lista de posts...'}
+                                {isGenerating ? 'Aguarde enquanto a IA escreve cada seção. Isso pode levar alguns minutos.'  : 'Revise o texto e copie quando estiver satisfeito. Nada foi publicado automaticamente.'}
                             </p>
                         </div>
                     </div>
@@ -431,7 +436,7 @@ export default function AIPostGenerator({ authors, categories }: Props) {
                     {isGenerating ? (
                         <><Loader2 className="w-4 h-4 animate-spin" /> Gerando...</>
                     ) : (
-                        <><Sparkles className="w-4 h-4" /> Gerar e Publicar Post</>
+                        <><Sparkles className="w-4 h-4" /> Gerar Rascunho</>
                     )}
                 </button>
             </div>

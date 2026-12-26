@@ -1,9 +1,36 @@
 import type { APIRoute } from 'astro';
-import siteConfig from '../../data/siteConfig.json';
 import pluginsConfig from '../../data/pluginsConfig.json';
+import { readRuntimeSetting } from '../../lib/runtimeSettings';
 import { addContact } from '../../plugins/email-list/brevo-api';
 
 export const prerender = false;
+
+const MAX_BODY_BYTES = 16_384;
+async function readJsonBody(request: Request): Promise<any | null> {
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw new RangeError('payload-too-large');
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel();
+        throw new RangeError('payload-too-large');
+      }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try { return JSON.parse(new TextDecoder().decode(bytes)); } catch { return null; }
+}
+
 
 type D1 = {
   prepare(sql: string): {
@@ -34,7 +61,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (!db) return json({ error: 'Serviço de inscrição temporariamente indisponível.' }, 503);
 
   try {
-    const body = await request.json().catch(() => null) as any;
+    const body = await readJsonBody(request);
     if (!body || typeof body !== 'object') return json({ error: 'Body inválido.' }, 400);
 
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
@@ -65,17 +92,28 @@ export const POST: APIRoute = async ({ request, locals }) => {
     ).bind(email, name, source).run();
 
     if (!inserted.meta?.changes) {
+      const existing = await db.prepare(
+        'SELECT status FROM subscribers WHERE email = ?'
+      ).bind(email).first<{ status: string }>();
+      if (existing?.status === 'unsubscribed') {
+        return json({
+          success: false,
+          message: 'Este endereço cancelou a inscrição anteriormente e não foi reativado automaticamente.',
+        }, 409);
+      }
       return json({ success: true, message: 'Você já está inscrito!' });
     }
 
     const brevoKey = env.BREVO_API_KEY;
-    const listId = Number(env.BREVO_LIST_ID || (pluginsConfig as any)?.emailList?.brevoListId);
+    const emailListSettings = await readRuntimeSetting<any>(locals, 'emailList', (pluginsConfig as any)?.emailList || {});
+    const listId = Number(env.BREVO_LIST_ID || emailListSettings?.brevoListId);
     if (brevoKey && Number.isInteger(listId) && listId > 0) {
       await addContact(brevoKey, email, listId, name || undefined).catch(() => null);
     }
 
     return json({ success: true, message: 'Inscrito com sucesso!' });
-  } catch {
+  } catch (error) {
+    if (error instanceof RangeError) return json({ error: 'Requisição muito grande.' }, 413);
     return json({ error: 'Não foi possível concluir a inscrição.' }, 500);
   }
 };

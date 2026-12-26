@@ -1,9 +1,19 @@
 ---
 import { readData } from '../../lib/readData';
+import { readRuntimeSetting } from '../../lib/runtimeSettings';
 const home = readData<any>('home.json', {});
+const legacyConfig = readData<any>('pluginsConfig.json', {});
+const emailList = await readRuntimeSetting<any>(Astro.locals, 'emailList', {
+  sidebar: legacyConfig?.emailList?.sidebar || {},
+  popup: legacyConfig?.emailList?.popup || {},
+  inline: legacyConfig?.emailList?.inline || {},
+  brevoListId: legacyConfig?.emailList?.brevoListId || '',
+});
+const sidebar = emailList?.sidebar || {};
+const sidebarEnabled = sidebar.enabled !== false;
 const nl = home?.newsletter || {};
-const nlTitle = nl.title || 'Newsletter';
-const nlDescription = nl.description || 'Get the best articles straight to your inbox.';
+const nlTitle = sidebar.headline || nl.title || 'Newsletter';
+const nlDescription = sidebar.subheadline || nl.description || 'Get the best articles straight to your inbox.';
 const nlPlaceholder = nl.placeholder || 'Your email';
 const nlSubmit = nl.submitLabel || 'Subscribe';
 const nlSending = nl.sendingLabel || 'Sending…';
@@ -12,7 +22,7 @@ const nlRetry = nl.retryLabel || 'Subscribe';
 const nlNetErr = nl.networkError || 'Network error. Try again.';
 ---
 
-<div
+{sidebarEnabled && <div
   class="bg-primary-500 rounded-2xl p-5 text-white text-center"
   data-nl-submit={nlSubmit}
   data-nl-sending={nlSending}
@@ -45,7 +55,7 @@ const nlNetErr = nl.networkError || 'Network error. Try again.';
     </button>
     <p id="newsletter-widget-msg" class="text-xs font-semibold mt-1 hidden"></p>
   </form>
-</div>
+</div>}
 
 <script>
 (function () {

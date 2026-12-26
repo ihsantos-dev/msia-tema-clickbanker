@@ -6,18 +6,33 @@ import { getCollection } from 'astro:content';
 
 const url = new URL(Astro.request.url);
 const q = (url.searchParams.get('q') || '').trim().toLowerCase();
+const env = (Astro.locals as any).runtime?.env ?? {};
+let results: any[] = [];
 
-const allPosts = await getCollection('blog');
-const results = q
-  ? allPosts.filter((p: any) => {
-      const t = (p.data.title || '').toLowerCase();
-      const d = (p.data.description || '').toLowerCase();
-      const c = (p.data.category || '').toLowerCase();
-      return t.includes(q) || d.includes(q) || c.includes(q);
-    })
-  : [];
+if (env.DB && q) {
+  try {
+    const term = q ? `%${q}%` : null;
+    const rows = await env.DB.prepare(
+      "SELECT slug,title,description,pub_date,category FROM blog_posts WHERE draft=0 AND (? IS NULL OR lower(title) LIKE ? OR lower(description) LIKE ? OR lower(category) LIKE ?) ORDER BY pub_date DESC LIMIT 100"
+    ).bind(term, term, term, term).all();
+    results = (rows.results ?? []).map((row: any) => ({
+      slug: row.slug,
+      data: { title: row.title, description: row.description, pubDate: row.pub_date, category: row.category },
+    }));
+  } catch {
+    results = [];
+  }
+} else if (!env.DB) {
+  const allPosts = await getCollection('blog', ({ data }) => data.draft !== true);
+  results = allPosts.filter((p: any) => {
+    if (!q) return false;
+    const t = (p.data.title || '').toLowerCase();
+    const d = (p.data.description || '').toLowerCase();
+    const c = (p.data.category || '').toLowerCase();
+    return t.includes(q) || d.includes(q) || c.includes(q);
+  });
+}
 ---
-
 <BaseLayout title={q ? `Busca: ${q}` : 'Buscar'} description={`Resultados pra ${q}`}>
   <section class="border-b border-rule">
     <div class="container-x pt-16 md:pt-20 pb-10">

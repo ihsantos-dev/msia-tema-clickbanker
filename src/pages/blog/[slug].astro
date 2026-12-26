@@ -10,12 +10,24 @@ import SocialShare from '../../plugins/social-share/SocialShare.astro';
 import PostVideo from '../../components/ui/PostVideo.astro';
 import { getCollection } from 'astro:content';
 import { readData } from '../../lib/readData';
+import { sanitizeHtml } from '../../lib/sanitizeHtml';
 import { normalizeCategories, getCategorySlug } from '../../lib/categorySlug';
 import { parseVideoUrl } from '../../lib/videoEmbed';
 import { renderShortcodes, hasShortcodes } from '../../lib/shortcodes';
 import type { Product } from '../../lib/products';
-const authorsData = readData('authors.json', []);
-const allCategories = normalizeCategories(readData('categories.json', []));
+const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+let authorsData: any[] = readData('authors.json', []);
+let rawCategories: any = readData('categories.json', []);
+if (runtimeEnv.DB) {
+  try {
+    const rows = await runtimeEnv.DB.prepare("SELECT setting_key,setting_json FROM app_settings WHERE setting_key IN ('authors','categories')").all();
+    for (const row of rows.results || []) {
+      if (row.setting_key === 'authors') authorsData = JSON.parse(row.setting_json);
+      if (row.setting_key === 'categories') rawCategories = JSON.parse(row.setting_json);
+    }
+  } catch { /* Mantém os dados legados se D1 ainda não estiver disponível. */ }
+}
+const allCategories = normalizeCategories(rawCategories);
 const allProducts = readData('products.json', []) as Product[];
 
 const pluginsConfig = readData('pluginsConfig.json', {}) as any;
@@ -23,20 +35,28 @@ const inlineConfig = pluginsConfig?.emailList?.inline;
 const inlineEnabled = inlineConfig?.enabled === true;
 const inlinePosition = Number(inlineConfig?.position ?? 3);
 
-export async function getStaticPaths() {
-  const siteConfig = readData('siteConfig.json', {}) as any;
-  // Se aluno escolheu URL limpa (sem /blog), nao geramos /blog/X
-  if (siteConfig.postUrlPrefix !== 'blog') return [];
-  const posts = await getCollection('blog');
-  return posts.map((post) => ({
-    params: { slug: post.slug },
-    props: post,
-  }));
-}
-const post = Astro.props;
-const { Content } = await post.render();
+const slug = Astro.params.slug || '';
+const siteConfig = readData('siteConfig.json', {}) as any;
+if (siteConfig.postUrlPrefix !== 'blog') return Astro.redirect(`/${slug}`, 301);
+let dbPost: any = null;
+if (runtimeEnv.DB && slug) dbPost = await runtimeEnv.DB.prepare('SELECT slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json FROM blog_posts WHERE slug=?').bind(slug).first();
+if (dbPost?.draft === 1) return new Response('Not found', { status: 404 });
+const legacyPosts = await getCollection('blog', ({ data }) => data.draft !== true);
+const legacyPost = legacyPosts.find((item: any) => item.slug === slug);
+if (!dbPost && !legacyPost) return new Response('Not found', { status: 404 });
+const metadata = dbPost ? JSON.parse(dbPost.metadata_json || '{}') : {};
+const post: any = dbPost ? {
+  slug: dbPost.slug, body: dbPost.content_html,
+  data: { title: dbPost.title, description: dbPost.description, pubDate: new Date(dbPost.pub_date),
+    updatedDate: dbPost.updated_date ? new Date(dbPost.updated_date) : undefined, heroImage: dbPost.hero_image, category: dbPost.category,
+    author: dbPost.author, draft: false, productSlug: metadata.productSlug,
+    comparedProductSlugs: metadata.comparedProductSlugs || [], featuredProductSlugs: metadata.featuredProductSlugs || [],
+    affiliate: metadata.affiliate !== false, videoUrl: metadata.videoUrl, videoPosition: metadata.videoPosition }
+} : legacyPost;
+let Content: any = null;
+if (!dbPost && legacyPost) Content = (await legacyPost.render()).Content;
 
-const currentAuthor = authorsData.find((a: any) => a.id === post.data.author) || authorsData[0] || {
+const currentAuthor = authorsData.find((a: any) => a.id === post.data.author || a.name === post.data.author) || authorsData[0] || {
   name: 'Equipe',
   role: 'Redação',
   avatar: '',
@@ -44,7 +64,7 @@ const currentAuthor = authorsData.find((a: any) => a.id === post.data.author) ||
 };
 
 const categorySlug = post.data.category ? getCategorySlug(post.data.category, allCategories) : '';
-const siteConfig = readData('siteConfig.json', {}) as any;
+// siteConfig já foi carregado no início da rota.
 const postUrl = `${siteConfig.url || Astro.url.origin}/blog/${post.slug}`;
 
 const videoUrl = post.data.videoUrl || '';
@@ -55,6 +75,7 @@ const videoPosition = post.data.videoPosition || 'after-hero';
 const rawBody = (post.body || '') as string;
 const isHtmlBody = /^\s*</.test(rawBody.trim());
 const processedHtml = isHtmlBody && hasShortcodes(rawBody) ? renderShortcodes(rawBody, allProducts) : null;
+const safePostHtml = await sanitizeHtml(processedHtml ?? rawBody);
 ---
 
 <BaseLayout title={post.data.title} description={post.data.description} image={post.data.heroImage} type="article">
@@ -136,9 +157,11 @@ const processedHtml = isHtmlBody && hasShortcodes(rawBody) ? renderShortcodes(ra
             <!-- post content -->
             <div class="post-content clearfix">
               {processedHtml ? (
-                <Fragment set:html={processedHtml} />
-              ) : (
+                <Fragment set:html={safePostHtml} />
+              ) : Content ? (
                 <Content />
+              ) : (
+                <Fragment set:html={safePostHtml} />
               )}
             </div>
             {inlineEnabled && (

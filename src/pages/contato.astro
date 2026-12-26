@@ -1,21 +1,26 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { readData } from '../lib/readData';
+import { readRuntimeSetting } from '../lib/runtimeSettings';
 
-const siteConfig = readData('siteConfig.json');
-const contatoData = readData('contato.json', {});
+const siteConfig = await readRuntimeSetting<any>(Astro.locals, 'siteConfig', readData('siteConfig.json'));
+const contatoData = await readRuntimeSetting<any>(Astro.locals, 'contato', readData('contato.json', {}));
 const contact = siteConfig.contact || {};
+const hero = contatoData?.hero || {};
+const seo = contatoData?.seo || {};
+const title = seo.title || hero.title || 'Contato';
+const description = seo.description || contatoData?.intro || `Fale com ${siteConfig.name}`;
 ---
 
-<BaseLayout title="Contact" description={`Fale com ${siteConfig.name}`}>
+<BaseLayout title={title} description={description} image={seo.image || ''}>
   <section class="border-b border-rule">
     <div class="container-x pt-16 md:pt-20 pb-12">
       <p class="mono uppercase text-ink-faint mb-5">contato</p>
       <h1 class="font-display text-5xl md:text-6xl font-extrabold tracking-tight text-ink leading-[1.02] mb-6 max-w-3xl">
-        Vamos conversar.
+        {hero.title || 'Vamos conversar.'}
       </h1>
       <p class="text-xl text-ink-muted leading-relaxed max-w-2xl">
-        {(contatoData as any).intro || 'Got an idea, partnership or question? Drop us a message and we will reply.'}
+        {hero.subtitle || contatoData.intro || 'Tem uma dúvida, ideia ou proposta de parceria? Entre em contato.'}
       </p>
     </div>
   </section>

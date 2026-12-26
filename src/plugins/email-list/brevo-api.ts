@@ -46,36 +46,67 @@ export async function addContact(
     return { success: false, message: data?.message || `Brevo error ${res.status}` };
 }
 
-/** Envia email transacional via Brevo */
+/** Envia email transacional via Brevo. A chave opcional protege retries do Cron. */
 export async function sendTransactionalEmail(
     apiKey: string,
     to: string,
     subject: string,
     htmlContent: string,
     senderEmail: string,
-    senderName: string
-): Promise<{ success: boolean; message: string }> {
+    senderName: string,
+    idempotencyKey?: string
+): Promise<{ success: boolean; message: string; messageId?: string; deliveryUnknown?: boolean; retryable?: boolean }> {
     const body = {
         sender: { email: senderEmail, name: senderName },
         to: [{ email: to }],
         subject,
         htmlContent,
+        ...(idempotencyKey ? { headers: { idempotencyKey } } : {}),
     };
 
-    const res = await fetch(`${BREVO_BASE}/smtp/email`, {
-        method: 'POST',
-        headers: {
-            'api-key': apiKey,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-        },
-        body: JSON.stringify(body),
-    });
+    try {
+        const res = await fetch(`${BREVO_BASE}/smtp/email`, {
+            method: 'POST',
+            headers: {
+                'api-key': apiKey,
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+            },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(15000),
+        });
 
-    if (res.ok) return { success: true, message: 'Email enviado com sucesso.' };
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+            return {
+                success: true,
+                message: 'Email enviado com sucesso.',
+                messageId: typeof data?.messageId === 'string' ? data.messageId : undefined,
+            };
+        }
 
-    const data = await res.json().catch(() => ({}));
-    return { success: false, message: data?.message || `Brevo error ${res.status}` };
+        // Brevo rejeita uma chave repetida dentro da janela de idempotência.
+        // Isso significa que a tentativa original já foi processada.
+        if (idempotencyKey && res.status === 400 && data?.code === 'duplicate_parameter') {
+            return { success: true, message: 'Envio já processado pela Brevo (idempotência).' };
+        }
+
+        const message = data?.message || `Brevo error ${res.status}`;
+        return {
+            success: false,
+            message,
+            // 5xx pode ocorrer depois que o provedor aceitou a mensagem.
+            deliveryUnknown: res.status >= 500,
+            retryable: res.status === 429,
+        };
+    } catch {
+        // Timeout/conexão perdida não prova que o provedor deixou de aceitar o envio.
+        return {
+            success: false,
+            message: 'Tempo limite ou falha de conexão com a Brevo.',
+            deliveryUnknown: true,
+        };
+    }
 }
 
 /** Testa conexão com Brevo — GET /v3/account */

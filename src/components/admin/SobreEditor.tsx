@@ -1,61 +1,35 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { Save, Loader2, LayoutTemplate } from 'lucide-react';
 import { triggerToast } from './CmsToaster';
-import { githubApi } from '../../lib/adminApi';
+
 
 export default function SobreEditor() {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [sobre, setSobre] = useState<any>(null);
-    const [fileSha, setFileSha] = useState('');
-    const [pendingUploads, setPendingUploads] = useState<Record<string, File>>({});
 
     useEffect(() => {
-        githubApi('read', 'src/data/sobre.json')
-            .then(data => { setSobre(JSON.parse(data?.content || "{}")); setFileSha(data.sha); })
+        fetch('/api/admin/editor-data?type=sobre', { cache: 'no-store' })
+            .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Não foi possível carregar a página.'); setSobre(data); })
             .catch(err => setError(err.message))
             .finally(() => setLoading(false));
     }, []);
 
-    const fileToBase64 = (file: File): Promise<string> => new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve((reader.result as string).split(',')[1]);
-        reader.onerror = error => reject(error);
-        reader.readAsDataURL(file);
-    });
-
     const handleSave = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
         setSaving(true); setError('');
-        triggerToast('Sincronizando Página Sobre...', 'progress', 20);
+        triggerToast('Salvando Página Sobre no banco de dados...', 'progress', 20);
         try {
-            let finalJson = { ...sobre };
-            for (const [keyPath, fileObj] of Object.entries(pendingUploads)) {
-                const base64Content = await fileToBase64(fileObj);
-                const fileExt = fileObj.name.split('.').pop() || 'jpg';
-                const ghPath = `public/uploads/${Date.now()}-${keyPath}.${fileExt}`;
-                await githubApi('write', ghPath, { content: base64Content, isBase64: true, message: `Upload imagem ${ghPath}` });
-                const publicUrlPath = ghPath.replace('public', '');
-                if (keyPath === 'heroImg') finalJson.hero.image = publicUrlPath;
-                if (keyPath === 'seoImg') { if (!finalJson.seo) finalJson.seo = {}; finalJson.seo.image = publicUrlPath; }
-            }
-            const res = await githubApi('write', 'src/data/sobre.json', { content: JSON.stringify(finalJson, null, 2), sha: fileSha, message: 'CMS: Customização da Página Sobre' });
-            setFileSha(res.sha); setSobre(finalJson); setPendingUploads({});
+            const finalJson = { ...sobre };
+            const response = await fetch('/api/admin/editor-data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'sobre', data: finalJson }) });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Falha ao salvar a página.');
+            setSobre(finalJson);
             triggerToast('Página Sobre atualizada com sucesso!', 'success', 100);
         } catch (err: any) {
             setError(err.message); triggerToast(`Erro: ${err.message}`, 'error');
         } finally { setSaving(false); }
-    };
-
-    const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>, uiKey: string) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        setPendingUploads(prev => ({ ...prev, [uiKey]: file }));
-        const previewUrl = URL.createObjectURL(file);
-        if (uiKey === 'heroImg') setSobre({ ...sobre, hero: { ...sobre?.hero, image: previewUrl } });
-        if (uiKey === 'seoImg') setSobre({ ...sobre, seo: { ...sobre?.seo, image: previewUrl } });
-        e.target.value = '';
     };
 
     const updateField = (section: string, key: string, value: string) => {
@@ -65,7 +39,7 @@ export default function SobreEditor() {
     if (loading) return (
         <div className="flex flex-col items-center justify-center p-32 text-ink-faint bg-surface rounded-lg border border-border">
             <LayoutTemplate className="w-10 h-10 animate-pulse mb-6 text-ink-faint" />
-            <p className="font-semibold text-sm animate-pulse text-ink-muted">Buscando sobre.json...</p>
+            <p className="font-semibold text-sm animate-pulse text-ink-muted">Carregando página Sobre...</p>
         </div>
     );
 
@@ -79,7 +53,7 @@ export default function SobreEditor() {
             <div className="flex items-center justify-between bg-surface p-4 px-6 rounded-lg border border-border shadow-sm mb-6">
                 <div>
                     <h2 className="text-lg font-bold text-ink">Editar Página: Sobre Nós</h2>
-                    <p className="text-xs text-ink-muted mt-0.5">Edita o arquivo <code className="bg-elev px-1 rounded">src/data/sobre.json</code></p>
+                    <p className="text-xs text-ink-muted mt-0.5">Conteúdo salvo no banco de dados D1.</p>
                 </div>
                 <button onClick={handleSave} disabled={saving} className="bg-primary hover:bg-primary disabled:opacity-50 text-white px-5 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transition-all">
                     {saving && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -97,8 +71,8 @@ export default function SobreEditor() {
                         <div><label className={labelClass}>Parágrafo Descritivo</label><textarea rows={4} value={sobre?.hero?.desc || ''} onChange={e => updateField('hero', 'desc', e.target.value)} className={`${inputClass} resize-y`} /></div>
                         <div className="bg-elev p-4 border border-border rounded-md">
                             <label className={labelClass}>Foto da Empresa</label>
-                            <input type="file" accept="image/*" aria-label="Selecionar foto da empresa ou equipe" className="text-sm file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:bg-primary-soft file:text-primary hover:file:bg-primary-soft cursor-pointer" onChange={e => handleFileSelect(e, 'heroImg')} />
-                            {pendingUploads['heroImg'] && <span className="text-[10px] bg-elev text-ink px-2 py-1 rounded font-bold uppercase mt-2 inline-block">Upload Pendente</span>}
+                            <input type="text" value={sobre?.hero?.image || ''} onChange={e => updateField('hero', 'image', e.target.value)} placeholder="https://... ou /images/sobre-equipe.webp" className={inputClass} />
+                            <p className="text-xs text-ink-faint mt-1">URL HTTPS ou arquivo estático em /public. Upload direto está desativado sem R2.</p>
                             {sobre?.hero?.image && <div className="mt-4 w-full h-[200px] border border-border rounded overflow-hidden"><img src={sobre?.hero?.image} className="w-full h-full object-cover" /></div>}
                         </div>
                     </div>
@@ -122,7 +96,8 @@ export default function SobreEditor() {
                         <div><label className={labelClass}>Meta Descrição</label><textarea rows={3} value={sobre?.seo?.description || ''} onChange={e => updateField('seo', 'description', e.target.value)} className={`${inputClass} resize-y text-xs`} /></div>
                         <div>
                             <label className={labelClass}>Imagem Social (Open Graph)</label>
-                            <input type="file" accept="image/*" aria-label="Selecionar imagem para compartilhamento social (Open Graph)" onChange={e => handleFileSelect(e, 'seoImg')} className="text-[10px] w-full file:mr-2 file:py-1 file:px-2 file:border-0 file:bg-primary-soft file:text-primary" />
+                            <input type="text" value={sobre?.seo?.image || ''} onChange={e => updateField('seo', 'image', e.target.value)} placeholder="https://... ou /images/sobre-social.webp" className={inputClass} />
+                            <p className="text-xs text-ink-faint mt-1">URL HTTPS ou arquivo estático em /public.</p>
                             {sobre?.seo?.image && <img src={sobre?.seo?.image} className="w-full aspect-video object-cover mt-3 rounded" />}
                         </div>
                     </div>

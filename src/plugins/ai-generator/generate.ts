@@ -226,9 +226,9 @@ export async function generatePostContent(
     onProgress('📋 Criando visão geral do artigo...');
     try {
         vision = await callAIFn(buildVisionPrompt(title, outlines, postType, commercialSubType));
-        if (!vision?.trim()) vision = `Artigo sobre ${title} seguindo a estrutura definida.`;
-    } catch (e) {
-        vision = `Artigo sobre ${title} seguindo a estrutura definida.`;
+        if (!vision?.trim()) throw new Error('A IA não gerou a visão geral.');
+    } catch (error) {
+        throw new Error('Falha ao gerar a visão geral do artigo.', { cause: error });
     }
 
     await new Promise(r => setTimeout(r, DELAY_MS));
@@ -237,11 +237,11 @@ export async function generatePostContent(
     onProgress('✍️ Gerando introdução...');
     try {
         intro = await callAIFn(buildIntroPrompt(title, outlines, vision, postType, commercialSubType));
-        if (!intro?.trim()) intro = generatePlaceholderIntro(title, postType);
-        else if (!intro.includes('#')) intro = `# Introdução\n\n${intro}`;
+        if (!intro?.trim()) throw new Error('A IA não gerou a introdução.');
+        if (!intro.includes('#')) intro = `# Introdução\n\n${intro}`;
         content += intro.trim() + '\n\n';
-    } catch {
-        content += generatePlaceholderIntro(title, postType);
+    } catch (error) {
+        throw new Error('Falha ao gerar a introdução.', { cause: error });
     }
 
     await new Promise(r => setTimeout(r, DELAY_MS));
@@ -254,13 +254,14 @@ export async function generatePostContent(
             const sectionContent = await callAIFn(
                 buildSectionPrompt(title, outline, outlines, vision, intro, previousSections, postType, commercialSubType)
             );
+            if (!sectionContent?.trim()) throw new Error('A IA não gerou conteúdo para uma seção.');
             const heading = `${getHeadingTag(outline.level)} ${outline.text}\n\n`;
             const img = outline.imageUrl ? `![${outline.text}](${outline.imageUrl})\n\n` : '';
-            const section = heading + img + (sectionContent?.trim() || '') + '\n\n';
+            const section = heading + img + sectionContent.trim() + '\n\n';
             content += section;
             previousSections += section;
-        } catch {
-            content += generatePlaceholderSection(outline, postType);
+        } catch (error) {
+            throw new Error(`Falha ao gerar a seção: ${outline.text}.`, { cause: error });
         }
         if (i < outlines.length - 1) await new Promise(r => setTimeout(r, DELAY_MS));
     }
@@ -271,13 +272,10 @@ export async function generatePostContent(
         const conclusion = await callAIFn(
             buildConclusionPrompt(title, vision, content, postType, commercialSubType)
         );
-        if (conclusion?.trim()) {
-            content += '\n' + conclusion.trim() + '\n\n';
-        } else {
-            content += generatePlaceholderConclusion(title);
-        }
-    } catch {
-        content += generatePlaceholderConclusion(title);
+        if (!conclusion?.trim()) throw new Error('A IA não gerou a conclusão.');
+        content += '\n' + conclusion.trim() + '\n\n';
+    } catch (error) {
+        throw new Error('Falha ao gerar a conclusão.', { cause: error });
     }
 
     return formatParagraphsForReadability(content.trim());

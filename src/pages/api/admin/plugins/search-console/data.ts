@@ -9,12 +9,12 @@
 
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../../lib/auth';
-import { readPluginsConfig } from '../../../../../plugins/_server';
 import { parseServiceAccountJson, querySearchAnalytics } from '../../../../../plugins/search-console/gsc-api';
 
 export const prerender = false;
 
-export const GET: APIRoute = async ({ request }) => {
+export const GET: APIRoute = async ({ request, locals }) => {
+    const env = (locals as any).runtime?.env ?? {};
     try {
         const cookieHeader = request.headers.get('cookie') || '';
         const cookies = Object.fromEntries(
@@ -23,7 +23,7 @@ export const GET: APIRoute = async ({ request }) => {
                 return [k, decodeURIComponent(v.join('='))];
             })
         );
-        if (!await validateSession(cookies['admin_session'])) {
+        if (!await validateSession(cookies['admin_session'], env.ADMIN_SESSION_SECRET)) {
             return new Response(JSON.stringify({ error: 'Não autorizado.' }), {
                 status: 401, headers: { 'Content-Type': 'application/json' },
             });
@@ -32,17 +32,17 @@ export const GET: APIRoute = async ({ request }) => {
         const url = new URL(request.url);
         const days = Math.min(90, Math.max(1, parseInt(url.searchParams.get('days') || '28')));
 
-        const config = readPluginsConfig();
-        const gsc = config?.searchConsole;
-
-        if (!gsc?.serviceAccountJson?.trim() || !gsc?.siteUrl?.trim()) {
-            return new Response(JSON.stringify({ error: 'Search Console não configurado. Adicione o service account e a URL do site.' }), {
-                status: 400, headers: { 'Content-Type': 'application/json' },
-            });
+        if (!env.DB) return new Response(JSON.stringify({ error: 'Banco D1 indisponível.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+        if (typeof env.GSC_SERVICE_ACCOUNT_JSON !== 'string' || !env.GSC_SERVICE_ACCOUNT_JSON.trim()) {
+            return new Response(JSON.stringify({ error: 'Configure o Secret GSC_SERVICE_ACCOUNT_JSON na Cloudflare.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
         }
-
-        const credentials = parseServiceAccountJson(gsc.serviceAccountJson);
-        const siteUrl = gsc.siteUrl.trim();
+        const row = await env.DB.prepare('SELECT setting_json FROM app_settings WHERE setting_key=?').bind('search_console_settings').first();
+        const settings = row?.setting_json ? JSON.parse(row.setting_json) : {};
+        if (typeof settings.siteUrl !== 'string' || !settings.siteUrl.trim()) {
+            return new Response(JSON.stringify({ error: 'Informe e salve a URL da propriedade do Search Console.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+        }
+        const credentials = parseServiceAccountJson(env.GSC_SERVICE_ACCOUNT_JSON);
+        const siteUrl = settings.siteUrl.trim();
 
         // GSC tem ~3 dias de lag — ajusta endDate
         const endDate = new Date(Date.now() - 3 * 86400000).toISOString().split('T')[0];

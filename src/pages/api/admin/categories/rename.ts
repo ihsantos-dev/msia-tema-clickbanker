@@ -1,143 +1,81 @@
-/**
- * API Route: /api/admin/categories/rename
- *
- * POST { oldName, newName, createRedirect?: boolean }
- *
- * - Atualiza categories.json (substitui oldName por newName)
- * - Lista posts em src/content/blog e atualiza `category: "{old}"` → `category: "{new}"`
- * - Opcionalmente cria redirect 301 /categoria/old-slug → /categoria/new-slug
- *
- * Implementação MVP: múltiplos commits (1 por arquivo). Para refatorar pra
- * batch via Git tree API quando virar gargalo (categorias com 50+ posts).
- */
 import type { APIRoute } from 'astro';
-import { readFileFromRepo, writeFileToRepo } from '../../../../plugins/_server';
-import { normalizeCategories, slugifyCategory, type CategoryEntry } from '../../../../lib/categorySlug';
-import { buildVercelRedirects } from '../../../../lib/vercelJson';
+import legacyCategories from '../../../../data/categories.json';
+import { normalizeCategories, slugifyCategory } from '../../../../lib/categorySlug';
 
 export const prerender = false;
-
-const CATEGORIES_PATH = 'src/data/categories.json';
-const REDIRECTS_PATH = 'src/data/redirects.json';
-const VERCEL_JSON_PATH = 'vercel.json';
-const BLOG_DIR = 'src/content/blog';
-
-const slugify = slugifyCategory;
-
-async function syncVercelJson(redirects: any[]) {
-    try {
-        let vercelConfig: any = {};
-        const existing = await readFileFromRepo(VERCEL_JSON_PATH);
-        if (existing) {
-            try { vercelConfig = JSON.parse(existing); } catch {}
-        }
-        vercelConfig.redirects = buildVercelRedirects(redirects);
-        await writeFileToRepo(VERCEL_JSON_PATH, JSON.stringify(vercelConfig, null, 2), {
-            message: 'CMS: Sync vercel.json (rename categoria)',
-        });
-    } catch {}
+async function readBoundedText(request: Request, maxBytes: number): Promise<string | null> {
+  const declaredLength = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) return null;
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
 }
 
-export const POST: APIRoute = async ({ request }) => {
-    try {
-        const body = await request.json();
-        const oldName = String(body.oldName || '').trim();
-        const newName = String(body.newName || '').trim();
-        const newSlugRaw = String(body.newSlug || '').trim();
-        const description = body.description ? String(body.description).trim() : undefined;
-        const createRedirect = body.createRedirect !== false;
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+});
+export const POST: APIRoute = async ({ request, locals }) => {
+  const env = (locals as any).runtime?.env ?? {};
+  const db = env.DB;
+  if (!db) return json({ error: 'Banco D1 indisponível.' }, 503);
+  try {
+    const raw = await readBoundedText(request, 16_384);
+    if (raw === null) return json({ error: 'Requisição muito grande.' }, 413);
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw); } catch { return json({ error: 'JSON inválido.' }, 400); }
+    const body = parsed as any;
+    const oldName = typeof body?.oldName === 'string' ? body.oldName.trim() : '';
+    const newName = typeof body?.newName === 'string' ? body.newName.trim() : '';
+    const newSlug = typeof body?.newSlug === 'string' ? body.newSlug.trim() : slugifyCategory(newName);
+    const description = typeof body?.description === 'string' ? body.description.trim() : '';
+    if (!oldName || !newName || oldName.length > 120 || newName.length > 120) return json({ error: 'Nome de categoria inválido.' }, 400);
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(newSlug) || newSlug.length > 140) return json({ error: 'Slug de categoria inválido.' }, 400);
+    if (description.length > 1000) return json({ error: 'Descrição muito longa.' }, 400);
 
-        if (!oldName || !newName) {
-            return new Response(JSON.stringify({ error: 'oldName e newName são obrigatórios' }), { status: 400 });
-        }
-
-        // 1) Atualiza categories.json (suporta legacy string[] e novo {name,slug}[])
-        const catRaw = await readFileFromRepo(CATEGORIES_PATH);
-        let parsedRaw: any = [];
-        try { parsedRaw = JSON.parse(catRaw || '[]'); } catch {}
-        const categories: CategoryEntry[] = normalizeCategories(parsedRaw);
-
-        const idx = categories.findIndex(c => c.name === oldName || c.slug === oldName);
-        if (idx === -1) {
-            return new Response(JSON.stringify({ error: `Categoria "${oldName}" não existe` }), { status: 404 });
-        }
-        const oldEntry = categories[idx];
-        const newSlug = newSlugRaw || slugify(newName);
-        const collision = categories.find((c, i) => i !== idx && (c.name === newName || c.slug === newSlug));
-        if (collision) {
-            return new Response(JSON.stringify({ error: `Já existe categoria "${collision.name}" (slug: ${collision.slug})` }), { status: 409 });
-        }
-        if (oldEntry.name === newName && oldEntry.slug === newSlug && (oldEntry.description || '') === (description || '')) {
-            return new Response(JSON.stringify({ success: true, postsUpdated: 0, redirectsCreated: 0, noop: true }), { status: 200 });
-        }
-        categories[idx] = description
-            ? { name: newName, slug: newSlug, description }
-            : { name: newName, slug: newSlug };
-        await writeFileToRepo(CATEGORIES_PATH, JSON.stringify(categories, null, 2), {
-            message: `CMS: Renomeando categoria "${oldName}" → "${newName}"`,
-        });
-
-        // 2) Lista posts e atualiza os afetados
-        const token = process.env.GITHUB_TOKEN || '';
-        const owner = process.env.GITHUB_OWNER || '';
-        const repo = process.env.GITHUB_REPO || '';
-        const listUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${BLOG_DIR}`;
-        const listRes = await fetch(listUrl, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' } });
-        const listed = listRes.ok ? await listRes.json() : [];
-
-        let postsUpdated = 0;
-        const escapedOld = oldName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const oldQuoted = new RegExp(`^(\\s*category:\\s*)["']?${escapedOld}["']?(\\s*)$`, 'm');
-
-        for (const f of Array.isArray(listed) ? listed : []) {
-            if (!f.name.endsWith('.md')) continue;
-            const content = await readFileFromRepo(f.path);
-            if (!content) continue;
-            if (!oldQuoted.test(content)) continue;
-            const updated = content.replace(oldQuoted, (_m, p1, p2) => `${p1}"${newName}"${p2}`);
-            if (updated === content) continue;
-            await writeFileToRepo(f.path, updated, {
-                message: `CMS: Atualizando categoria de ${f.name} (${oldName} → ${newName})`,
-            });
-            postsUpdated++;
-        }
-
-        // 3) Redirect 301 /categoria/old-slug → /categoria/new-slug
-        let redirectsCreated = 0;
-        if (createRedirect) {
-            const oldSlug = oldEntry.slug || slugify(oldName);
-            if (oldSlug && newSlug && oldSlug !== newSlug) {
-                const redRaw = await readFileFromRepo(REDIRECTS_PATH);
-                let redirects: any[] = [];
-                try { redirects = JSON.parse(redRaw || '[]'); } catch {}
-                if (!Array.isArray(redirects)) redirects = [];
-
-                const from = `/categoria/${oldSlug}`;
-                const to = `/categoria/${newSlug}`;
-                if (!redirects.some(r => r.from === from)) {
-                    redirects.push({
-                        id: `cat-rename-${Date.now()}`,
-                        from,
-                        to,
-                        type: 301,
-                        enabled: true,
-                        createdBy: 'category-rename',
-                    });
-                    await writeFileToRepo(REDIRECTS_PATH, JSON.stringify(redirects, null, 2), {
-                        message: `CMS: Redirect 301 ${from} → ${to}`,
-                    });
-                    await syncVercelJson(redirects);
-                    redirectsCreated = 1;
-                }
-            }
-        }
-
-        return new Response(JSON.stringify({
-            success: true,
-            postsUpdated,
-            redirectsCreated,
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    } catch (err: any) {
-        return new Response(JSON.stringify({ error: err?.message || 'erro' }), { status: 500 });
+    const row = await db.prepare('SELECT setting_json FROM app_settings WHERE setting_key=?').bind('categories').first();
+    const current = normalizeCategories(row?.setting_json ? JSON.parse(row.setting_json) : legacyCategories);
+    const index = current.findIndex((item: any) => item.name === oldName);
+    if (index < 0) return json({ error: 'Categoria não encontrada.' }, 404);
+    const old = current[index];
+    if (current.some((item: any, i: number) => i !== index && (item.name === newName || item.slug === newSlug))) {
+      return json({ error: 'Já existe uma categoria com esse nome ou URL.' }, 409);
     }
+    const updated = [...current];
+    updated[index] = description ? { name: newName, slug: newSlug, description } : { name: newName, slug: newSlug };
+    const statements = [
+      db.prepare('UPDATE blog_posts SET category=? WHERE category=?').bind(newName, oldName),
+      db.prepare("INSERT INTO app_settings(setting_key,setting_json,updated_at) VALUES('categories',?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(setting_key) DO UPDATE SET setting_json=excluded.setting_json,updated_at=excluded.updated_at").bind(JSON.stringify(updated)),
+    ];
+    const redirectsCreated = body?.createRedirect === true && old.slug !== newSlug;
+    if (redirectsCreated) {
+      statements.push(db.prepare("INSERT INTO redirects(from_path,to_url,status_code,enabled,updated_at) VALUES(?,?,301,1,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(from_path) DO UPDATE SET to_url=excluded.to_url,status_code=301,enabled=1,updated_at=excluded.updated_at").bind(`/categoria/${old.slug}`, `/categoria/${newSlug}`));
+    }
+    const results = await db.batch(statements);
+    const postsUpdated = Number(results?.[0]?.meta?.changes || 0);
+    return json({ success: true, postsUpdated, redirectsCreated: redirectsCreated ? 1 : 0 });
+  } catch {
+    return json({ error: 'Não foi possível renomear a categoria no D1.' }, 500);
+  }
 };

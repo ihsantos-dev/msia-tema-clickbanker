@@ -7,10 +7,8 @@
 
 import { useState, useEffect } from 'react';
 import { Save, Loader2, AlertCircle, CheckCircle, Plus, Trash2, Tag } from 'lucide-react';
-import { githubApi } from '../../lib/adminApi';
 import { triggerToast } from '../../components/admin/CmsToaster';
 
-const CONFIG_PATH = 'src/data/pluginsConfig.json';
 
 const TAG_PREFIXES = ['G-', 'AW-', 'GTM-', 'DC-'];
 
@@ -25,7 +23,6 @@ function getTagType(id: string): { label: string; color: string; bg: string } {
 export default function SettingsGoogleTag() {
     const [tags, setTags] = useState<string[]>([]);
     const [newTag, setNewTag] = useState('');
-    const [fileSha, setFileSha] = useState('');
     const [fullConfig, setFullConfig] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -34,7 +31,11 @@ export default function SettingsGoogleTag() {
     const [validationError, setValidationError] = useState('');
 
     useEffect(() => {
-        githubApi('read', CONFIG_PATH)
+        fetch('/api/admin/editor-data?type=pluginSettings', { credentials: 'include', cache: 'no-store' }).then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Falha ao carregar configurações.');
+        return { content: JSON.stringify(data), sha: '' };
+    })
             .then(data => {
                 const config = JSON.parse(data.content);
                 setFullConfig(config);
@@ -45,7 +46,6 @@ export default function SettingsGoogleTag() {
                 const legacyGTM = config?.googleTagManager?.containerId || '';
                 const merged = [...new Set([...existing, ...(legacyGA ? [legacyGA] : []), ...(legacyGTM ? [legacyGTM] : [])])];
                 setTags(merged);
-                setFileSha(data.sha);
             })
             .catch(err => setError(err.message))
             .finally(() => setLoading(false));
@@ -87,12 +87,13 @@ export default function SettingsGoogleTag() {
                 ...rest,
                 googleTag: { tags },
             };
-            const res = await githubApi('write', CONFIG_PATH, {
-                content: JSON.stringify(updated, null, 4),
-                sha: fileSha,
-                message: 'CMS: Update Google Tag configuration',
-            });
-            setFileSha(res.sha || fileSha);
+            const response = await fetch('/api/admin/editor-data', {
+        method: 'PUT', credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'pluginSettings', data: updated }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Falha ao salvar configurações no D1.');
             setFullConfig(updated);
             setSaved(true);
             triggerToast('Google Tag configurado!', 'success', 100);

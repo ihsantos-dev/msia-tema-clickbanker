@@ -186,7 +186,7 @@ export default function DeployManager() {
             <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 mb-6 flex items-center gap-3">
                 <AlertCircle className="w-5 h-5 text-slate-500 shrink-0" />
                 <p className="text-sm text-slate-700">
-                    Deploy manual ainda não está configurado neste site. Contate o suporte para ativar.
+                    Este projeto publica pelo GitHub Actions na Cloudflare. Acompanhe o resultado na aba Actions do repositório; o botão de deploy da Vercel não é utilizado.
                 </p>
             </div>
         );

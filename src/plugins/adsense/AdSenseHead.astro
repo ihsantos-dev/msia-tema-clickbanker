@@ -7,9 +7,11 @@
  * Lê de pluginsConfig.adsense.publisherId.
  */
 import { readData } from '../../lib/readData';
+import { readRuntimeSetting } from '../../lib/runtimeSettings';
 
-const pluginsConfig = readData('pluginsConfig.json', {}) as any;
-const publisherId: string = pluginsConfig?.adsense?.publisherId?.trim() || '';
+const legacyConfig = readData('pluginsConfig.json', {}) as any;
+const adsense = await readRuntimeSetting<any>(Astro.locals, 'adsense', legacyConfig?.adsense || {});
+const publisherId: string = adsense?.publisherId?.trim() || '';
 const enabled = !!publisherId && publisherId.startsWith('ca-pub-');
 ---
 

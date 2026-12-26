@@ -14,7 +14,7 @@
  * Se credenciais não vierem, retorna erro claro instruindo a preencher os campos manualmente.
  */
 import type { APIRoute } from 'astro';
-import { createHash, createHmac } from 'node:crypto';
+import { validateSession } from '../../../lib/auth';
 
 export const prerender = false;
 
@@ -41,22 +41,27 @@ function extractAsin(input: string): string | null {
     return m ? m[1].toUpperCase() : null;
 }
 
-// AWS Signature V4 — assinatura manual sem deps externas.
-function sha256(s: string | Buffer): string {
-    return createHash('sha256').update(s).digest('hex');
+// AWS Signature V4 — Web Crypto, compatível com Cloudflare Workers.
+const encoder = new TextEncoder();
+async function sha256(value: string): Promise<string> {
+    const digest = await crypto.subtle.digest('SHA-256', encoder.encode(value));
+    return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
-function hmac(key: string | Buffer, data: string): Buffer {
-    return createHmac('sha256', key).update(data).digest();
+async function hmac(key: string | Uint8Array, data: string): Promise<Uint8Array> {
+    const rawKey = typeof key === 'string' ? encoder.encode(key) : key;
+    const cryptoKey = await crypto.subtle.importKey(
+        'raw', rawKey, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+    );
+    return new Uint8Array(await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(data)));
 }
-
-function signRequest(accessKey: string, secretKey: string, payload: string, ts: string, date: string) {
+async function signRequest(accessKey: string, secretKey: string, payload: string, ts: string, date: string) {
     const canonicalHeaders =
         `content-encoding:amz-1.0\n` +
         `host:${HOST}\n` +
         `x-amz-date:${ts}\n` +
         `x-amz-target:${TARGET}\n`;
     const signedHeaders = 'content-encoding;host;x-amz-date;x-amz-target';
-    const payloadHash = sha256(payload);
+    const payloadHash = await sha256(payload);
 
     const canonicalRequest = [
         'POST',
@@ -72,34 +77,70 @@ function signRequest(accessKey: string, secretKey: string, payload: string, ts: 
         'AWS4-HMAC-SHA256',
         ts,
         scope,
-        sha256(canonicalRequest),
+        await sha256(canonicalRequest),
     ].join('\n');
 
-    const kDate = hmac(`AWS4${secretKey}`, date);
-    const kRegion = hmac(kDate, REGION);
-    const kService = hmac(kRegion, SERVICE);
-    const kSigning = hmac(kService, 'aws4_request');
-    const signature = createHmac('sha256', kSigning).update(stringToSign).digest('hex');
+    const kDate = await hmac(`AWS4${secretKey}`, date);
+    const kRegion = await hmac(kDate, REGION);
+    const kService = await hmac(kRegion, SERVICE);
+    const kSigning = await hmac(kService, 'aws4_request');
+    const signature = Array.from(await hmac(kSigning, stringToSign))
+        .map(b => b.toString(16).padStart(2, '0')).join('');
 
     return `AWS4-HMAC-SHA256 Credential=${accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, locals }) => {
     try {
-        const body = await request.json().catch(() => ({}));
+        const env = (locals as any).runtime?.env ?? {};
+        const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
+            .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
+        if (!await validateSession(cookie, env.ADMIN_SESSION_SECRET)) return json({ error: 'Não autorizado.' }, 401);
+
+        const declaredLength = Number(request.headers.get('content-length') || 0);
+        if (declaredLength > 8 * 1024) return json({ error: 'Requisição maior que 8 KB.' }, 413);
+        if (!request.body) return json({ error: 'Corpo JSON obrigatório.' }, 400);
+        const reader = request.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        try {
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                total += value.byteLength;
+                if (total > 8 * 1024) {
+                    await reader.cancel();
+                    return json({ error: 'Requisição maior que 8 KB.' }, 413);
+                }
+                chunks.push(value);
+            }
+        } finally {
+            reader.releaseLock();
+        }
+        const bytes = new Uint8Array(total);
+        let offset = 0;
+        for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+        let body: any;
+        try { body = JSON.parse(new TextDecoder().decode(bytes)); }
+        catch { return json({ error: 'JSON inválido.' }, 400); }
         const asin = extractAsin(body.asin || '');
         if (!asin) {
             return json({ error: 'ASIN inválido. Informe o código de 10 caracteres (ex: B0CHX1W1XY) ou a URL completa do produto.' }, 400);
         }
 
-        const accessKey = (body.accessKey || '').trim();
-        const secretKey = (body.secretKey || '').trim();
-        const partnerTag = (body.partnerTag || '').trim();
-
+        const accessKey = String(env.AMAZON_ACCESS_KEY || '').trim();
+        const secretKey = String(env.AMAZON_SECRET_KEY || '').trim();
+        let partnerTag = '';
+        if (env.DB) {
+            const row = await env.DB.prepare("SELECT setting_json FROM app_settings WHERE setting_key='affiliates'").first();
+            if (row?.setting_json) {
+                try { partnerTag = String(JSON.parse(row.setting_json)?.amazonTag || '').trim(); } catch {}
+            }
+        }
         if (!accessKey || !secretKey || !partnerTag) {
             return json({
-                error: 'Credenciais da Amazon não configuradas. Vá em Afiliados > Configurações e preencha: Access Key, Secret Key e Partner Tag (Amazon Tag). As credenciais são geradas em https://affiliate-program.amazon.com.br > Ferramentas > API.',
-            }, 400);
+                error: 'Importação automática indisponível. Configure AMAZON_ACCESS_KEY e AMAZON_SECRET_KEY nos Secrets do Cloudflare e informe o Amazon Associate Tag nas configurações de afiliados.',
+            }, 503);
         }
 
         const payload = JSON.stringify({
@@ -121,7 +162,7 @@ export const POST: APIRoute = async ({ request }) => {
         const ts = now.toISOString().replace(/[:-]|\.\d{3}/g, ''); // YYYYMMDDTHHMMSSZ
         const date = ts.slice(0, 8);
 
-        const authorization = signRequest(accessKey, secretKey, payload, ts, date);
+        const authorization = await signRequest(accessKey, secretKey, payload, ts, date);
 
         const res = await fetch(`https://${HOST}${URI}`, {
             method: 'POST',

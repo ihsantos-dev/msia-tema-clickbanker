@@ -2,7 +2,8 @@ import { defineMiddleware } from 'astro:middleware';
 import { validateSession, COOKIE_NAME_EXPORT as COOKIE_NAME } from './lib/auth';
 
 type RuntimeEnv = {
-    ADMIN_SECRET?: string;
+    ADMIN_PASSWORD?: string;
+    ADMIN_SESSION_SECRET?: string;
     DB?: D1Database;
 };
 
@@ -21,6 +22,15 @@ async function getRedirects(db?: D1Database): Promise<Array<{from_path:string;to
 
 export const onRequest = defineMiddleware(async (context, next) => {
     const { pathname } = context.url;
+    const legacySearch = pathname.match(/^\/search\/([^/]+)\/?$/);
+    if (legacySearch) {
+        try {
+            const term = decodeURIComponent(legacySearch[1]);
+            return context.rewrite(`/search?q=${encodeURIComponent(term)}`);
+        } catch {
+            return new Response('Busca inválida.', { status: 400 });
+        }
+    }
     const runtime = (context.locals as any).runtime;
     const env = (runtime?.env ?? {}) as RuntimeEnv;
 
@@ -36,13 +46,26 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
     if (!pathname.startsWith('/admin') && !pathname.startsWith('/api/admin')) return next();
 
-    if (!env.ADMIN_SECRET) {
+    // Bloqueia requisições de escrita cross-origin no painel/API administrativa.
+    // Browsers enviam Origin em POST/PUT/PATCH/DELETE; comparar com a origem
+    // calculada pelo próprio Worker evita confiar em Host/X-Forwarded-Host.
+    if (pathname.startsWith('/api/admin') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(context.request.method.toUpperCase())) {
+        const origin = context.request.headers.get('origin');
+        if (!origin || origin !== context.url.origin) {
+            return new Response(JSON.stringify({ error: 'Origem da requisição não autorizada.' }), {
+                status: 403,
+                headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
+            });
+        }
+    }
+
+    if (!env.ADMIN_PASSWORD || !env.ADMIN_SESSION_SECRET || new TextEncoder().encode(env.ADMIN_SESSION_SECRET).byteLength < 32) {
         if (pathname === '/admin' || pathname.startsWith('/admin/')) {
-            return new Response('Admin indisponível: configure o secret ADMIN_SECRET no Cloudflare Worker.', {
+            return new Response('Admin indisponível: configure ADMIN_PASSWORD e ADMIN_SESSION_SECRET no Cloudflare Worker.', {
                 status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' }
             });
         }
-        return new Response(JSON.stringify({ error: 'ADMIN_SECRET não configurado.' }), {
+        return new Response(JSON.stringify({ error: 'Credenciais administrativas não configuradas.' }), {
             status: 503, headers: { 'Content-Type': 'application/json' }
         });
     }
@@ -54,7 +77,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
         const [k, ...v] = c.trim().split('=');
         try { return [k, decodeURIComponent(v.join('='))]; } catch { return [k, '']; }
     }));
-    const valid = await validateSession(cookies[COOKIE_NAME], env.ADMIN_SECRET);
+    const valid = await validateSession(cookies[COOKIE_NAME], env.ADMIN_SESSION_SECRET);
 
     if (!valid) {
         if (pathname.startsWith('/api/admin/')) {
