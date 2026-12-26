@@ -1,3 +1,4 @@
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../../lib/auth';
 import { testConnection } from '../../../../../plugins/email-list/brevo-api';
@@ -9,7 +10,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
-  const env = (locals as any).runtime?.env ?? {};
+  const env = cloudflareEnv;
   const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
     .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
   if (!await validateSession(cookie, env.ADMIN_SESSION_SECRET)) {
