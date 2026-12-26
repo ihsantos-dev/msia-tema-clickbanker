@@ -45,7 +45,6 @@ export default function BackupManager({ siteName }: { siteName: string }) {
       }
       const blob = await res.blob();
       const rowsCount = res.headers.get('X-Database-Rows') || '?';
-      const mediaCount = res.headers.get('X-Media-Count') || '?';
       // Trigger download
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
