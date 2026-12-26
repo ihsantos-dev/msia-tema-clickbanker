@@ -1,4 +1,3 @@
-import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import pluginsConfig from '../../data/pluginsConfig.json';
 import { readRuntimeSetting } from '../../lib/runtimeSettings';
@@ -58,7 +57,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
 
-  const db = cloudflareEnv.DB as D1 | undefined;
+  const db = ((Astro.locals as any).cloudflareEnv ?? {}).DB as D1 | undefined;
   if (!db) return json({ error: 'Serviço de inscrição temporariamente indisponível.' }, 503);
 
   try {
@@ -73,7 +72,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (!email) return json({ error: 'Email é obrigatório.' }, 400);
     if (email.length > 254 || !validEmail(email)) return json({ error: 'Email inválido.' }, 400);
 
-    const env = cloudflareEnv;
+    const env = ((Astro.locals as any).cloudflareEnv ?? {});
     const ip = request.headers.get('cf-connecting-ip') || 'unknown';
     const ipHash = await sha256(ip);
     const now = Math.floor(Date.now() / 1000);
