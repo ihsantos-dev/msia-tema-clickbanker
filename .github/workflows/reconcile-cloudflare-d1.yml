@@ -1,0 +1,35 @@
+name: Reconcile D1 redirects with Cloudflare runtime
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/cloudflare-d1-redirects
+
+permissions:
+  contents: write
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout D1 redirects branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/cloudflare-d1-redirects
+          fetch-depth: 0
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+      - name: Fetch runtime branch
+        run: git fetch origin feat/cloudflare-runtime-astro5
+      - name: Merge runtime into D1 redirects
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --no-edit -X ours origin/feat/cloudflare-runtime-astro5
+      - name: Verify frozen install and Astro build
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+      - name: Push reconciled branch
+        run: git push origin HEAD:feat/cloudflare-d1-redirects
