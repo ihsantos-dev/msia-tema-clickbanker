@@ -7,7 +7,7 @@ on:
       - chore/astro7-cloudflare-cf-migration
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: reconcile-astro7-ai
@@ -34,18 +34,17 @@ jobs:
 
       - name: Inspect merge conflicts without changing remote branches
         run: |
-          set +e
-          git merge --no-commit --no-ff origin/feat/cloudflare-workers-ai-content
-          result=$?
-          if [ "$result" -ne 0 ]; then
-            echo "Merge conflicts detected; no remote branch was changed."
-            git diff --name-only --diff-filter=U | tee /tmp/merge-conflicts.txt
-            git merge --abort
-            if [ -s /tmp/merge-conflicts.txt ]; then
-              exit 2
-            fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git merge --no-commit --no-ff origin/feat/cloudflare-workers-ai-content; then
+            echo "Merge completed without content conflicts."
+          else
+            echo "Merge failed; listing conflicts and aborting."
+            git status --short
+            git diff --name-only --diff-filter=U
+            git merge --abort || true
+            exit 1
           fi
-          echo "No content conflicts detected."
 
       - name: Validate merged Astro 7 branch
         if: success()
