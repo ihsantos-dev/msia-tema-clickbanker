@@ -37,7 +37,7 @@ export default function OpportunityRadar(){
     <p className="text-xs text-ink-faint">Critério: {item.rationale}</p>
     <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
      <label className="text-xs text-ink-muted">Status</label><select disabled={busy===item.id} value={item.status} onChange={e=>update(item,e.target.value as Item['status'])} className="rounded-md border border-border bg-white px-2 py-1.5 text-xs">{Object.entries(statusLabel).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
-     <a href={'/admin/posts/new?title='+encodeURIComponent(item.topic)+'&keyword='+encodeURIComponent(item.keyword)} className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-primary">Preparar artigo <ArrowUpRight className="h-3 w-3"/></a>
+     <a href="/admin/posts/new" className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-primary">Abrir editor <ArrowUpRight className="h-3 w-3"/></a>
      <button disabled={busy===item.id} onClick={()=>remove(item)} aria-label="Remover oportunidade" className="rounded-md p-2 text-ink-faint hover:bg-red-50 hover:text-red-700"><Trash2 className="h-4 w-4"/></button>
     </div>
    </article>)}</div>}
