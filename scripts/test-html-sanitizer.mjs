@@ -60,7 +60,7 @@ try {
   const output = await response.text();
 
   assert.match(output, /<p>Texto seguro<\/p>/i);
-  assert.doesNotMatch(output, /<script|<iframe|<svg|<style|onclick|onerror|javascript:|attacker\.example|data:image|src="\\/media\\//i);
+  assert.doesNotMatch(output, /<script|<iframe|<svg|<style|onclick|onerror|javascript:|attacker\.example|data:image|src="\/media\//i);
   assert.match(output, /href="https:\/\/example\.com"/i);
   assert.match(output, /rel="noopener noreferrer"/i);
   assert.match(output, /src="https:\/\/images\.example\/foto\.webp"/i);
