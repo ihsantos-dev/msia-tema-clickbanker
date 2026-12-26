@@ -116,6 +116,40 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 - Nenhuma migração de dados pessoais legados foi executada.
 - Este PR não é deployável nem deve ser publicado até provisionar D1/R2, aplicar as migrações, conferir/importar dados legados, configurar Secrets e validar D1/R2/Workers AI e importação WordPress no Worker real.
 
+
+## Inventário da origem legada — verificação em 26/12/2026
+
+Esta verificação consultou o histórico Git dos arquivos no branch `main` e o código das rotas antigas. Ela descreve somente o que está versionado no GitHub; não equivale a uma consulta ao ambiente de produção Vercel nem à conta Brevo.
+
+| Arquivo legado | Evidência no GitHub | Tratamento na migração |
+|---|---|---|
+| `src/data/products.json` | Última alteração registrada em 08/06/2026; contém seis registros de catálogo que aparentam ser dados de demonstração. | Não importar automaticamente como catálogo real. |
+| `src/data/landingPages.json` | Última alteração registrada em 01/06/2026; contém duas páginas com conteúdo de exemplo/incompleto. | Não publicar/importar automaticamente; conferir vínculos e conteúdo. |
+| `src/data/affiliateProducts.json` | Apenas o commit inicial, com array vazio. | Aguardar exportação da origem ou conferência manual. |
+| `src/data/subscribers.json` | Apenas o commit inicial, com array vazio; não há commits posteriores desse arquivo no histórico consultado. | Não concluir que não existem contatos: verificar a lista Brevo e eventual exportação da origem. |
+| `src/data/emailsSent.json` | Apenas o commit inicial, com array vazio; não há commits posteriores desse arquivo no histórico consultado. | Histórico de envios não confirmado; não recriar nem presumir envios. |
+
+### Como a versão antiga persistia os dados
+
+- O painel antigo de produtos e landing pages lia e gravava JSON pelo endpoint GitHub Contents API.
+- A inscrição pública tentava gravar `subscribers.json` pelo mesmo mecanismo e, se configurado, sincronizava o contato com a Brevo.
+- O Cron antigo lia `subscribers.json` e `emailsSent.json`, e tentava persistir o histórico de envios no GitHub.
+- O código antigo também permitia modo local quando as credenciais GitHub não estavam configuradas; esse modo não oferece persistência durável garantida em hospedagem serverless.
+
+A ausência de commits de inscritos/histórico significa que não encontramos evidência de gravação persistente desses arquivos no GitHub. Não permite concluir se a sincronização Brevo ocorreu, se há contatos na conta externa ou se existiu outro armazenamento no ambiente antigo.
+
+### Checklist obrigatório antes da troca
+
+1. Exportar produtos e landing pages do ambiente antigo, se ainda houver dados reais no painel; comparar com os JSONs versionados e excluir conteúdo demonstrativo.
+2. Exportar contatos diretamente da lista Brevo usada pelo site, se ela existir; conferir consentimento, status e origem antes de importar.
+3. Obter o histórico de envios disponível no provedor, se necessário. O histórico antigo em JSON não está preservado no GitHub.
+4. Gerar um backup integral do D1/R2 de destino antes de qualquer importação posterior.
+5. Importar em modo de prévia, comparar contagens e conflitos, e só então aplicar. Não apagar nem desativar a origem durante a conferência.
+6. Registrar contagens de origem e destino para artigos, produtos, páginas, configurações, inscritos e histórico de envios.
+7. Só autorizar a mudança de DNS/produção depois de validar os dados e os fluxos de leitura/escrita no ambiente Cloudflare real.
+
+**Limite desta auditoria:** não foi possível consultar Secrets/variáveis privadas do Vercel, o banco ou armazenamento externo da hospedagem antiga, nem a conta Brevo. Nenhum contato, segredo ou dado de produção foi acessado ou alterado nesta verificação.
+
 ## Provisionamento (somente após concluir a migração)
 
 1. Criar o banco D1 `clickbanker-db` na conta Cloudflare.
