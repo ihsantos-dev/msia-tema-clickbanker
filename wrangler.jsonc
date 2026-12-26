@@ -17,12 +17,6 @@
   "ai": {
     "binding": "AI"
   },
-  "r2_buckets": [
-    {
-      "binding": "MEDIA",
-      "bucket_name": "clickbanker-uploads"
-    }
-  ],
   "d1_databases": [
     {
       "binding": "DB",
