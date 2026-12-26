@@ -5,7 +5,7 @@ Este documento descreve a arquitetura em desenvolvimento. A migração Astro 7/C
 ## Arquitetura proposta no PR #6
 
 - **Astro 7.5.x + @astrojs/cloudflare 15:** SSR em Cloudflare Workers. O adapter 15 exige Astro 7.4 ou superior.
-- **Cloudflare CLI (`cf`):** configuração tipada em `cloudflare.config.ts`, build, desenvolvimento, D1 e validação de deploy. A CLI ainda está em beta.
+- **Cloudflare CLI (`cf`):** configuração tipada em `cloudflare.config.ts`, build, desenvolvimento, D1 e validação de deploy. O `cf` 1.0 é GA desde 8 de dezembro de 2026; o projeto usa `cf` 1.4.x.
 - **Worker customizado:** `src/worker.ts` importa `handle` de `@astrojs/cloudflare/handler` e mantém o Cron de sequências a cada 15 minutos.
 - **D1:** CMS, produtos, afiliados, landing pages, configurações, inscritos, sequências, cliques e redirecionamentos.
 - **Workers AI:** binding `AI` e modelo `@cf/google/gemma-4-26b-a4b-it`. A configuração local não força chamadas remotas; inferência real deve ser usada conscientemente, respeitando cotas e limites da conta.
