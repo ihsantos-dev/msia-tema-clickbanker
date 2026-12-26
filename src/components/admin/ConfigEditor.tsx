@@ -297,7 +297,7 @@ export default function ConfigEditor() {
                                         <div className="w-14 h-14 rounded-md bg-border flex items-center justify-center text-ink-faint text-xs">{i+1}</div>
                                     )}
                                     <div className="flex-1 space-y-2">
-                                        <input type="url" placeholder="URL da imagem" value={src} onChange={e => updateItem('src', e.target.value)} className={`${inputClass} font-mono text-xs`} />
+                                        <input type="text" placeholder="URL HTTPS ou /images/instagram.webp" value={src} onChange={e => updateItem('src', e.target.value)} className={`${inputClass} font-mono text-xs`} />
                                         <input type="url" placeholder="Link do post (opcional)" value={link} onChange={e => updateItem('link', e.target.value)} className={`${inputClass} font-mono text-xs`} />
                                     </div>
                                 </div>
