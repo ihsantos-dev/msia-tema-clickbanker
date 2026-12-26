@@ -16,8 +16,8 @@ Este documento registra a preparação do ambiente Cloudflare sem ativar serviç
 
 - PR #6 (`chore/astro7-cloudflare-cf-migration`) atualiza Astro para 7.5.x, adapter Cloudflare 15, e usa `cf` com configuração tipada. Tailwind 3 foi preservado via PostCSS; a integração antiga `@astrojs/tailwind` foi removida. A CLI `cf` está em beta.
 - Auditoria `npm audit --omit=dev`: 2 alertas baixos, sem alertas moderados, altos ou críticos nas dependências de produção. Os alertas restantes vêm de Quill 2.0.3 e seu wrapper, relativos à exportação HTML; o advisory não tem patch upstream conhecido.
-- Auditoria do lockfile atualizado do PR #6: 11 alertas no total (0 críticos, 2 altos, 7 moderados e 2 baixos); nas dependências de produção são 2 alertas baixos e nenhum moderado/alto/crítico. Os alertas restantes estão concentrados em dependências de desenvolvimento e em Quill.
-- CI da base PR #4 passou no run [52005831058](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52005831058). No PR #6, a instalação, tipos Cloudflare, migrations D1 locais, smoke test, backup v4 e sanitizador passaram; a primeira tentativa de `cf build` exigiu autenticação remota por causa da configuração de sessões Astro. `session: false` foi movido para o nível principal do Astro e a validação foi reiniciada sem token Cloudflare.
+- Auditoria do lockfile atualizado do PR #6: 11 alertas no total (0 críticos, 2 altos, 7 moderados e 2 baixos); nas dependências de produção são 2 alertas baixos e nenhum moderado/alto/crítico. Os alertas restantes estão concentrados em dependências de desenvolvimento e em Quill. A otimização AVIF/Sharp está desativada com `imageService: 'passthrough'`.
+- CI completo do PR #6 passou no run [52009685062](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52009685062): instalação congelada, tipos Cloudflare, auditoria, migrations D1 locais, smoke test, backup v4, sanitizador, `cf build` e `cf deploy --dry-run --prebuilt`. O dry-run não fez upload e não exigiu token Cloudflare. O workflow gravou o lockfile validado no commit `f5ae7092edc563e9410f96c3843df10c0e9cebe4`.
 - PRs #1 a #4 e o PR #6 continuam abertos e em rascunho. O PR #6 é uma atualização isolada Astro 7/Cloudflare CLI baseada no PR #4. A cadeia de dependências está definida: #1 (`feat/cloudflare-workers-foundation`) → #2 (`feat/cloudflare-runtime-astro5`) → #3 (`feat/cloudflare-d1-redirects`) → #4 (`feat/cloudflare-workers-ai-content`). O PR #4 foi retargetado para a branch do PR #3, sem merge de código.
 - A branch do PR #1 diverge da `main`: está 7 commits à frente e 4 atrás da `main`. É necessário revisar/sincronizar essa divergência antes de qualquer merge sequencial. Não forçar merge nem descartar commits.
 
@@ -26,7 +26,7 @@ Este documento registra a preparação do ambiente Cloudflare sem ativar serviç
 - [x] Adaptar os campos de imagem do editor de artigos, logo/favicon, autores, produtos e landing pages para URL HTTPS ou assets em `/public`; uploads diretos foram removidos/desativados.
 - [x] Exportação e restauração D1-only implementadas no formato v4; imagens externas e arquivos estáticos não são incluídos.
 - [ ] Fazer revisão visual e testes funcionais de imagens externas e assets `/public` no Worker real, depois de configurar o ambiente.
-- [x] CI da base PR #4 aprovado no run [52005831058](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52005831058). PR #6 em validação separada: o último build deve confirmar `cf build` e `cf deploy --dry-run --prebuilt` sem autenticação nem upload.
+- [x] CI do PR #6 aprovado no run [52009685062](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52009685062), incluindo `cf build` e `cf deploy --dry-run --prebuilt` sem autenticação nem upload.
 - [ ] Executar testes funcionais das rotas no Worker real antes de considerar o ambiente pronto.
 - [ ] Confirmar inventário e estratégia de preservação dos dados da hospedagem anterior, incluindo Brevo. Não assumir que arquivos JSON vazios significam ausência de dados.
 - [ ] Contatos que já cancelaram inscrição não são reativados automaticamente (HTTP 409); implementar um fluxo explícito de nova confirmação antes de permitir reentrada.
@@ -117,7 +117,7 @@ Publicar somente quando todos os itens acima estiverem aprovados, nenhum placeho
 - PR #2: base `feat/cloudflare-workers-foundation`, branch `feat/cloudflare-runtime-astro5`.
 - PR #3: base `feat/cloudflare-runtime-astro5`, branch `feat/cloudflare-d1-redirects`.
 - PR #4: base `feat/cloudflare-d1-redirects`, branch `feat/cloudflare-workers-ai-content`; base da migração Astro 7.
-- PR #6: base `feat/cloudflare-workers-ai-content`, branch `chore/astro7-cloudflare-cf-migration`; atualização Astro 7.5.x + adapter 15 + `cf`, ainda em rascunho e aguardando CI final.
+- PR #6: base `feat/cloudflare-workers-ai-content`, branch `chore/astro7-cloudflare-cf-migration`; Astro 7.5.x + adapter 15 + `cf` 1.4.x; CI aprovado, lockfile atualizado e PR ainda em rascunho para revisão.
 - Próxima ação de GitHub: revisar os quatro commits exclusivos de `main` e os quatro commits exclusivos do PR #1; só depois sincronizar a branch-base e revalidar a cadeia. Não fazer merge automático.
 
 ## Ações que permanecem bloqueadas
