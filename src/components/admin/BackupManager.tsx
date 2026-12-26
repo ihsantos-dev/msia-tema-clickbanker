@@ -243,7 +243,7 @@ Selecionar .zip
                 </div>
                 <div className="flex items-center gap-4 text-sm">
                   <span><strong className="text-ink">{Object.values(preview.tables || {}).reduce((n, x) => n + (x.total || 0), 0)}</strong> <span className="text-ink-muted">registros D1</span></span>
-                  <span><strong className="text-ink">{preview.images.length}</strong> <span className="text-ink-muted">arquivos R2</span></span>
+                  <span><strong className="text-ink">{preview.images.length}</strong> <span className="text-ink-muted">arquivos de mídia</span></span>
                   <span className="text-ink-faint">{fmtBytes(preview.total_size)}</span>
                 </div>
               </div>
@@ -286,7 +286,7 @@ Selecionar .zip
               {/* Tabelas */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {preview.manifest?.version === 2 ? <FileTable title="Artigos" icon={FileText} items={preview.posts} /> : <TableSummary tables={preview.tables || {}} applied={!!preview.applied} />}
-                <FileTable title="Mídia (não incluída no backup D1)" icon={ImageIcon} items={preview.images} />
+                <FileTable title="Mídia (não incluída no backup D1-only)" icon={ImageIcon} items={preview.images} />
               </div>
               {preview.note && <p className="mt-4 text-xs text-amber-700">{preview.note}</p>}
 
