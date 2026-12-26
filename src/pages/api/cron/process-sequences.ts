@@ -86,7 +86,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
 
         processed++;
         const htmlContent = String(sequence.body || '').split('\n')
-          .map(line => `<p>${line}</p>`).join('');
+          .map(line => `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')}</p>`).join('');
         const result = await sendTransactionalEmail(
           apiKey, sub.email, String(sequence.subject || ''), htmlContent, senderEmail, senderName,
         );
