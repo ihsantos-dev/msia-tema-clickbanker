@@ -27,7 +27,7 @@ async function waitForServer() {
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(`Wrangler encerrou antes do teste:\n${logs}`);
     try {
-      const response = await fetch(url, { method: 'GET' });
+      const response = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(2_000) });
       if (response.status === 405) return;
       if (response.status >= 500) throw new Error(`Worker respondeu ${response.status}: ${await response.text()}\\n${logs}`);
     } catch {}
@@ -51,7 +51,7 @@ try {
     '<style>body{display:none}</style>'
   ].join('');
 
-  const response = await fetch(url, { method: 'POST', body: hostile });
+  const response = await fetch(url, { method: 'POST', body: hostile, signal: AbortSignal.timeout(10_000) });
   assert.equal(response.status, 200);
   const output = await response.text();
 
