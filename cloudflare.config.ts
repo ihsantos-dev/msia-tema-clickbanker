@@ -1,7 +1,7 @@
 import { bindings, defineConfig, triggers } from 'cf/config';
 import * as entrypoint from './src/worker.ts' with { type: 'cf-worker' };
 
-export default defineConfig({
+export default defineConfig(({ isPreview }) => ({
     worker: {
         name: 'clickbanker',
         entrypoint,
@@ -17,8 +17,11 @@ export default defineConfig({
                 name: 'clickbanker-db',
                 id: '49dfbd55-83d5-4e9c-b855-5369f89fb0cb',
             }),
-            AI: bindings.ai(),
+            // Workers AI has no local simulator. Omit it from the temporary
+            // prerender preview to avoid remote inference/auth during CI.
+            // The production Worker still receives the real AI binding.
+            AI: isPreview ? false : bindings.ai(),
             ASSETS: bindings.assets(),
         },
     },
-});
+}));
