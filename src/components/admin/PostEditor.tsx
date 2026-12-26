@@ -7,6 +7,18 @@ import { triggerToast } from './CmsToaster';
 import { yamlEscape } from '../../lib/yamlEscape';
 import { renderShortcodes } from '../../lib/shortcodes';
 
+function isAllowedImageSource(value: string): boolean {
+    if (!value) return true;
+    if (value.startsWith('/')) {
+        return !value.startsWith('//') && !value.startsWith('/media/') &&
+            !value.includes('\\\\') && !value.split(/[?#]/, 1)[0].split('/').some(part => part === '..');
+    }
+    try {
+        const url = new URL(value);
+        return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password;
+    } catch { return false; }
+}
+
 interface PostEditorProps {
     filePath: string | null; // null = novo post
 }
@@ -28,7 +40,7 @@ export default function PostEditor({ filePath }: PostEditorProps) {
         const url = window.prompt('Cole a URL HTTPS da imagem ou o caminho de um arquivo em /public:');
         if (!url) return;
         const value = url.trim();
-        if (!(value.startsWith('https://') || value.startsWith('/'))) {
+        if (!isAllowedImageSource(value)) {
             triggerToast('Use uma URL HTTPS ou um caminho iniciado por / para um arquivo em public.', 'error');
             return;
         }
@@ -223,7 +235,7 @@ export default function PostEditor({ filePath }: PostEditorProps) {
         triggerToast('Processando e salvando artigo...', 'progress', 20);
         try {
             const finalHeroImage = post.heroImage.trim();
-            if (finalHeroImage && !(finalHeroImage.startsWith('https://') || finalHeroImage.startsWith('/'))) throw new Error('A imagem de capa deve usar URL HTTPS ou caminho iniciado por /.');
+            if (!isAllowedImageSource(finalHeroImage)) throw new Error('A imagem de capa deve usar URL HTTPS ou um caminho seguro de arquivo em /public.');
             const finalHtmlContent = post.content.replace(/&nbsp;/g, ' ').replace(/\u00A0/g, ' ');
             if (/src=["']data:image\//i.test(finalHtmlContent)) throw new Error('O artigo contém imagem em base64. Remova-a e reinsira usando URL HTTPS ou um arquivo em /public.');
             let finalPubDate = post.pubDate;
