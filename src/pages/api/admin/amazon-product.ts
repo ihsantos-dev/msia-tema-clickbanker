@@ -1,3 +1,4 @@
+import { env as cloudflareEnv } from 'cloudflare:workers';
 /**
  * api/admin/amazon-product.ts
  *
@@ -92,7 +93,7 @@ async function signRequest(accessKey: string, secretKey: string, payload: string
 
 export const POST: APIRoute = async ({ request, locals }) => {
     try {
-        const env = (locals as any).runtime?.env ?? {};
+        const env = cloudflareEnv;
         const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
             .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
         if (!await validateSession(cookie, env.ADMIN_SESSION_SECRET)) return json({ error: 'Não autorizado.' }, 401);
