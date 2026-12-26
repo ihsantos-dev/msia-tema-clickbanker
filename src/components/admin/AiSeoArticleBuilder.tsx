@@ -36,7 +36,7 @@ export default function AiSeoArticleBuilder() {
     try {
       const response = await fetch('/api/admin/seo-assistant', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topic: topic.trim(), audience: audience.trim(), intent: 'informacional' }),
+        body: JSON.stringify({ topic: topic.trim(), audience: audience.trim(), keyword: keyword.trim(), intent: 'informacional' }),
       });
       const data = await response.json();
       if (!response.ok || !data.success || typeof data.brief !== 'string') throw new Error(data.error || 'Falha ao criar briefing.');
@@ -56,7 +56,7 @@ export default function AiSeoArticleBuilder() {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           title, slug: slugify(title), author: 'Equipe Editorial', category: 'Geral',
-          postType: 'informational', outlines,
+          postType: 'informational', outlines, keyword: keyword.trim(),
         }),
       });
       const data = await response.json();
