@@ -67,7 +67,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
 
         // Reserva atômica por assinante/sequência para impedir que execuções
         // concorrentes do Cron enviem o mesmo e-mail ao mesmo tempo.
-        const sequenceKey = String(index);
+        const rawSequenceId = typeof sequence.id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(sequence.id) ? sequence.id : `legacy_${index}`;
+        const sequenceKey = rawSequenceId.startsWith('legacy_') ? rawSequenceId.slice('legacy_'.length) : rawSequenceId;
         const claim = await db.prepare(
           "INSERT INTO email_sequence_sends (subscriber_id, sequence_key, sent_at, success, error_message) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), 0, 'processing') ON CONFLICT(subscriber_id, sequence_key) DO NOTHING"
         ).bind(sub.id, sequenceKey).run();
