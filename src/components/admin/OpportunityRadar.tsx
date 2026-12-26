@@ -24,13 +24,14 @@ export default function OpportunityRadar(){
    {level:'h2',text:'Erros comuns e cuidados para evitar decisões ruins'},
    {level:'h2',text:'Conclusão: como escolher a melhor solução para seu caso'}
   ];
-  if(item.productIdeas.length)outlines.splice(3,0,{level:'h2',text:'Categorias de produtos e recursos que vale comparar: '+item.productIdeas.slice(0,2).join(' e ')});
+  if(item.productIdeas.length)outlines.splice(3,0,{level:'h2',text:'Categorias de produtos e recursos que vale comparar: '+item.productIdeas.slice(0,2).join(' e ').slice(0,150)});
   try{
    const response=await fetch('/api/admin/plugins/ai/generate-draft',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
     postType:'informational',title:item.topic,slug,author:'Equipe Editorial',category:'Geral',outlines
    })});
    const result=await response.json().catch(()=>({}));
    if(!response.ok||!result.success)throw new Error(result.error||'Não foi possível gerar o artigo.');
+   try{const updated=await request('PATCH',{id:item.id,status:'used'});setItems(updated.opportunities);}catch{/* A geração do rascunho não depende da atualização do status. */}
    sessionStorage.setItem('clickbanker_ai_draft',JSON.stringify({title:result.title,slug:result.slug,author:result.author,category:result.category,content:result.content}));
    window.location.assign('/admin/posts/new');
   }catch(e:any){setError(e.message||'Falha ao gerar o artigo.');setBusy('');}
