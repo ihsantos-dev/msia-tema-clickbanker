@@ -9,14 +9,14 @@ export const prerender = false;
 const MAX_SENDS_PER_RUN = 3;
 
 type Subscriber = { id: number; email: string; subscribed_at: string };
+type D1BoundStatement = {
+  all<T = unknown>(): Promise<{ results?: T[] }>;
+  first<T = unknown>(): Promise<T | null>;
+  run(): Promise<unknown>;
+};
 type D1 = {
-  prepare(sql: string): {
-    bind(...values: unknown[]): {
-      all<T = unknown>(): Promise<{ results?: T[] }>;
-      first<T = unknown>(): Promise<T | null>;
-      run(): Promise<unknown>;
-    };
-  };
+  prepare(sql: string): { bind(...values: unknown[]): D1BoundStatement };
+  batch(statements: D1BoundStatement[]): Promise<Array<{ results?: unknown[] }>>;
 };
 
 async function sequenceIdempotencyKey(subscriberId: number, sequenceKey: string): Promise<string> {
@@ -66,23 +66,14 @@ export const GET: APIRoute = async ({ request, locals }) => {
     const senderName = env.NEWSLETTER_SENDER_NAME || siteConfig?.name || 'Newsletter';
     if (!senderEmail) return json({ processed: 0, sent: 0, failed: 0, reason: 'no_sender_email' });
 
-    let processed = 0, sent = 0, failed = 0;
-
-    for (let index = 0; index < sequences.length && processed < MAX_SENDS_PER_RUN; index++) {
-      const sequence = sequences[index];
+    const eligibleSequences = sequences.map((sequence: any, index: number) => {
       const delayDays = Number(sequence?.delayDays);
-      if (!Number.isInteger(delayDays) || delayDays < 0 || delayDays > 3650) continue;
-
+      if (!Number.isInteger(delayDays) || delayDays < 0 || delayDays > 3650) return null;
       const rawSequenceId = typeof sequence.id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(sequence.id)
         ? sequence.id : `legacy_${index}`;
       const sequenceKey = rawSequenceId.startsWith('legacy_')
         ? rawSequenceId.slice('legacy_'.length) : rawSequenceId;
-      const remaining = MAX_SENDS_PER_RUN - processed;
-
-      // D1 seleciona somente inscritos cujo prazo venceu e que ainda não foram
-      // enviados (ou têm uma falha recuperável antiga). Evita varrer e bloquear
-      // todas as combinações assinante/sequência em cada execução do Cron.
-      const candidates = await db.prepare(
+      const statement = db.prepare(
         `SELECT s.id, s.email, s.subscribed_at
          FROM subscribers s
          LEFT JOIN email_sequence_sends e
@@ -101,9 +92,26 @@ export const GET: APIRoute = async ({ request, locals }) => {
            )
          ORDER BY s.id
          LIMIT ?`
-      ).bind(sequenceKey, delayDays, remaining).all<Subscriber>();
+      ).bind(sequenceKey, delayDays, MAX_SENDS_PER_RUN);
+      return { sequence, sequenceKey, statement };
+    }).filter((item: any) => item !== null) as Array<{
+      sequence: any;
+      sequenceKey: string;
+      statement: D1BoundStatement;
+    }>;
 
-      for (const sub of candidates.results ?? []) {
+    // Executa as consultas de elegibilidade em um único subrequest D1 batch,
+    // importante para manter o limite de subrequests do Workers Free.
+    const candidateResults = await db.batch(eligibleSequences.map(item => item.statement));
+
+    let processed = 0, sent = 0, failed = 0;
+    for (let index = 0; index < eligibleSequences.length && processed < MAX_SENDS_PER_RUN; index++) {
+      const { sequence, sequenceKey } = eligibleSequences[index];
+      const candidates = (candidateResults[index]?.results ?? []) as Subscriber[];
+
+      for (const sub of candidates) {
+        if (processed >= MAX_SENDS_PER_RUN) break;
+
         // Reserva atômica por assinante/sequência para impedir envios concorrentes.
         const claim = await db.prepare(
           "INSERT INTO email_sequence_sends (subscriber_id, sequence_key, sent_at, success, error_message) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), 0, 'processing') ON CONFLICT(subscriber_id, sequence_key) DO NOTHING"
