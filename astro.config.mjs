@@ -8,10 +8,11 @@ export default defineConfig({
     output: 'server',
     // Preserve the previous HTML-aware whitespace behavior during the major upgrade.
     compressHTML: true,
+    // The project does not use Astro Sessions; avoid provisioning a KV namespace.
+    session: false,
     adapter: cloudflare({
         // ClickBanker serves HTTPS and /public images directly; no image transformation binding is needed.
         imageService: 'passthrough',
-        session: false,
     }),
     integrations: [
         react(),
