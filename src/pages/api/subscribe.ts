@@ -92,6 +92,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
     ).bind(email, name, source).run();
 
     if (!inserted.meta?.changes) {
+      const existing = await db.prepare(
+        'SELECT status FROM subscribers WHERE email = ?'
+      ).bind(email).first<{ status: string }>();
+      if (existing?.status === 'unsubscribed') {
+        return json({
+          success: false,
+          message: 'Este endereço cancelou a inscrição anteriormente e não foi reativado automaticamente.',
+        }, 409);
+      }
       return json({ success: true, message: 'Você já está inscrito!' });
     }
 
