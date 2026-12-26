@@ -1,4 +1,26 @@
 import type { APIRoute } from 'astro';
+
+async function readTextLimited(request: Request, maxBytes = 550_000): Promise<string | null> {
+ const declared = Number(request.headers.get('content-length') || 0);
+ if (declared > maxBytes || !request.body) return null;
+ const reader = request.body.getReader();
+ const chunks: Uint8Array[] = [];
+ let total = 0;
+ try {
+  while (true) {
+   const { done, value } = await reader.read();
+   if (done) break;
+   total += value.byteLength;
+   if (total > maxBytes) { await reader.cancel(); return null; }
+   chunks.push(value);
+  }
+ } finally { reader.releaseLock(); }
+ const bytes = new Uint8Array(total);
+ let offset = 0;
+ for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+ return new TextDecoder().decode(bytes);
+}
+
 export const prerender = false;
 type Env = { DB?: D1Database };
 const dbFrom = (locals: App.Locals) => (((locals as any).runtime?.env ?? {}) as Env).DB ?? null;
@@ -29,7 +51,7 @@ export const GET:APIRoute=async({locals,url})=>{
 export const POST:APIRoute=async({locals,request})=>{
  const db=dbFrom(locals);if(!db)return json({error:'Binding D1 (DB) não configurado.'},503);
  try{
-  const raw=await request.text();if(new TextEncoder().encode(raw).byteLength>550000)return json({error:'Artigo muito grande.'},413);
+  const raw=await readTextLimited(request);if(raw===null)return json({error:'Artigo muito grande ou corpo ausente.'},413);
   const p=normalize(JSON.parse(raw));
   await db.prepare('INSERT INTO blog_posts(slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
    .bind(p.slug,p.title,p.description,p.pubDate,p.updatedDate,p.heroImage,p.category,p.author,p.draft?1:0,p.content,JSON.stringify(p.metadata)).run();
