@@ -1,98 +1,28 @@
-import React, { useState, useRef } from 'react';
-import { Upload, Link2, AlertCircle, X, Image as ImageIcon, Loader2 } from 'lucide-react';
-import { triggerToast } from './CmsToaster';
-
-const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-const MAX_SIZE = 500 * 1024; // 500 KB
+import React, { useState } from 'react';
+import { AlertCircle, X } from 'lucide-react';
 
 interface Props {
-  value: string;                  // URL atual (path /media/... ou https://...)
+  value: string;
   onChange: (url: string) => void;
-  /** Pasta destino pra uploads. Ex: 'products' → /uploads/products/<file>. Default: 'images' */
   folder?: string;
-  /** Slug usado no nome do arquivo (pra busca). Default: 'image-{timestamp}' */
   fileSlug?: string;
-  /** Aspect ratio do preview. Default: '3/2' */
   aspectRatio?: string;
-  /** Tamanho recomendado mostrado no hint. Default: '600×400px' */
   recommendedSize?: string;
-  /** Compacto (sem hint extra) */
   compact?: boolean;
 }
 
 export default function ImageInput({
   value,
   onChange,
-  folder = 'images',
-  fileSlug = '',
   aspectRatio = '3/2',
   recommendedSize = '600×400px',
   compact = false,
 }: Props) {
-  const isUrl = /^https?:\/\//i.test(value);
-  const [tab, setTab] = useState<'upload' | 'url'>('url');
-  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
-  const [localPreview, setLocalPreview] = useState('');
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const previewSrc = localPreview || value || '';
-
-  async function uploadFile(file: File) {
-    setError('');
-
-    if (!ALLOWED_TYPES.includes(file.type)) {
-      setError('Formato inválido. Use JPG, PNG ou WebP.');
-      return;
-    }
-    if (file.size > MAX_SIZE) {
-      setError(`Arquivo muito grande (${(file.size / 1024).toFixed(0)}KB). Máximo 500KB. Otimize em tinypng.com.`);
-      return;
-    }
-
-    // Preview local imediato
-    const objectUrl = URL.createObjectURL(file);
-    setLocalPreview(objectUrl);
-    setUploading(true);
-    triggerToast('Enviando imagem...', 'progress', 30);
-
-    try {
-      const form = new FormData();
-      form.append('file', file);
-      form.append('folder', folder);
-      form.append('label', fileSlug || 'image');
-      const response = await fetch('/api/admin/media/upload', { method: 'POST', credentials: 'include', body: form });
-      const data = await response.json();
-      if (!response.ok || !data.url) throw new Error(data.error || 'Falha ao enviar imagem para R2.');
-      onChange(data.url);
-      setLocalPreview('');
-      URL.revokeObjectURL(objectUrl);
-      triggerToast('Imagem enviada!', 'success', 100);
-    } catch (err: any) {
-      setError(err.message || 'Falha no upload');
-      setLocalPreview('');
-      URL.revokeObjectURL(objectUrl);
-      triggerToast(`Erro: ${err.message}`, 'error');
-    } finally {
-      setUploading(false);
-    }
-  }
-
-  const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) uploadFile(file);
-    e.target.value = '';
-  };
-
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    const file = e.dataTransfer.files?.[0];
-    if (file) uploadFile(file);
-  };
+  const previewSrc = value || '';
 
   const handleClear = () => {
     onChange('');
-    setLocalPreview('');
     setError('');
   };
 
@@ -107,12 +37,13 @@ export default function ImageInput({
           className="w-full bg-white border border-border rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:border-primary"
           placeholder="https://exemplo.com/imagem.jpg"
         />
-        <p className="text-[10px] text-ink-faint leading-relaxed">
-          Upload local está desativado no modo sem R2. Informe uma URL HTTPS ou use uma imagem estática publicada em /public.
-        </p>
+        {!compact && (
+          <p className="text-[10px] text-ink-faint leading-relaxed">
+            Upload desativado no modo sem R2. Informe uma URL HTTPS ou use uma imagem estática em /public. Tamanho recomendado: {recommendedSize}.
+          </p>
+        )}
       </div>
 
-      {/* Error */}
       {error && (
         <div className="p-2 bg-red-50 border border-red-200 rounded-md text-[11px] text-red-700 flex items-start gap-1.5">
           <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-px" />
@@ -120,13 +51,9 @@ export default function ImageInput({
         </div>
       )}
 
-      {/* Preview */}
       {previewSrc && !error && (
         <div className="relative inline-block group">
-          <div
-            className="bg-elev border border-border rounded-md overflow-hidden"
-            style={{ aspectRatio, width: '160px' }}
-          >
+          <div className="bg-elev border border-border rounded-md overflow-hidden" style={{ aspectRatio, width: '160px' }}>
             <img
               src={previewSrc}
               alt="Preview"
@@ -142,14 +69,8 @@ export default function ImageInput({
           >
             <X className="w-3 h-3" />
           </button>
-          {uploading && (
-            <div className="absolute inset-0 bg-white/70 flex items-center justify-center rounded-md">
-              <Loader2 className="w-5 h-5 animate-spin text-primary" />
-            </div>
-          )}
         </div>
       )}
     </div>
   );
 }
-
