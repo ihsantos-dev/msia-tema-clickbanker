@@ -31,6 +31,8 @@ jobs:
           npx --no-install wrangler d1 execute clickbanker-db --local --persist-to .wrangler/d1-test --command "PRAGMA foreign_key_check;"
       - name: Test backup v3 round-trip with disposable D1/R2 fixtures
         run: node --experimental-strip-types scripts/test-backup-restore-roundtrip.mjs
+      - name: Test HTML sanitizer in Cloudflare Workers runtime
+        run: node scripts/test-html-sanitizer.mjs
       - name: Build Astro
         run: npm run build
       - name: Exclude Worker bundle from static assets
