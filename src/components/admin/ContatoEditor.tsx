@@ -8,7 +8,6 @@ export default function ContatoEditor() {
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [contato, setContato] = useState<any>(null);
-    const [pendingUploads, setPendingUploads] = useState<Record<string, File>>({});
 
     useEffect(() => {
         fetch('/api/admin/editor-data?type=contato', { cache: 'no-store' })
@@ -17,42 +16,20 @@ export default function ContatoEditor() {
             .finally(() => setLoading(false));
     }, []);
 
-    const fileToBase64 = (file: File): Promise<string> => new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve((reader.result as string).split(',')[1]);
-        reader.onerror = error => reject(error);
-        reader.readAsDataURL(file);
-    });
-
     const handleSave = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
         setSaving(true); setError('');
         triggerToast('Salvando Página de Contato no banco de dados...', 'progress', 20);
         try {
-            let finalJson = { ...contato };
-            for (const [keyPath, fileObj] of Object.entries(pendingUploads)) {
-                const form = new FormData(); form.append('file', fileObj);
-                const response = await fetch('/api/admin/media/upload', { method: 'POST', body: form });
-                const uploaded = await response.json();
-                if (!response.ok) throw new Error(uploaded.error || 'Falha ao enviar imagem.');
-                if (keyPath === 'seoImg') { if (!finalJson.seo) finalJson.seo = {}; finalJson.seo.image = uploaded.url; }
-            }
+            const finalJson = { ...contato };
             const response = await fetch('/api/admin/editor-data', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'contato', data: finalJson }) });
             const result = await response.json();
             if (!response.ok) throw new Error(result.error || 'Falha ao salvar a página.');
-            setContato(finalJson); setPendingUploads({});
+            setContato(finalJson);
             triggerToast('Página de Contato atualizada!', 'success', 100);
         } catch (err: any) {
             setError(err.message); triggerToast(`Erro: ${err.message}`, 'error');
         } finally { setSaving(false); }
-    };
-
-    const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>, uiKey: string) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        setPendingUploads(prev => ({ ...prev, [uiKey]: file }));
-        if (uiKey === 'seoImg') setContato({ ...contato, seo: { ...contato?.seo, image: URL.createObjectURL(file) } });
-        e.target.value = '';
     };
 
     const updateField = (section: string, key: string, value: string) => {
@@ -130,7 +107,8 @@ export default function ContatoEditor() {
                         <div><label className={labelClass}>Meta Descrição</label><textarea rows={3} value={contato?.seo?.description || ''} onChange={e => updateField('seo', 'description', e.target.value)} className={`${inputClass} resize-y text-xs`} /></div>
                         <div>
                             <label className={labelClass}>Imagem Social (Open Graph)</label>
-                            <input type="file" accept="image/*" aria-label="Selecionar imagem para compartilhamento social (Open Graph)" onChange={e => handleFileSelect(e, 'seoImg')} className="text-[10px] w-full file:mr-2 file:py-1 file:px-2 file:border-0 file:bg-primary-soft file:text-primary" />
+                            <input type="text" value={contato?.seo?.image || ''} onChange={e => updateField('seo', 'image', e.target.value)} placeholder="https://... ou /images/contato-social.webp" className={inputClass} />
+                            <p className="text-xs text-ink-faint mt-1">URL HTTPS ou arquivo estático em /public. Upload direto está desativado sem R2.</p>
                             {contato?.seo?.image && <img src={contato?.seo?.image} className="w-full aspect-video object-cover mt-3 rounded" />}
                         </div>
                     </div>
