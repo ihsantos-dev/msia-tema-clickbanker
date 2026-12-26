@@ -219,7 +219,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
           !Number.isInteger(item.size) || item.size <= 0 || item.size > 8 * 1024 * 1024 ||
           typeof item.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(item.sha256) ||
           typeof item.etag !== 'string' || item.etag.length > 200 ||
-          typeof item.cacheControl !== 'string' || !/^public, max-age=\\d{1,10}, immutable$/.test(item.cacheControl) ||
+          typeof item.cacheControl !== 'string' || !/^public, max-age=\d{1,10}, immutable$/.test(item.cacheControl) ||
           !['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes(item.contentType)) {
         return json({ error: 'O manifesto contém metadados de mídia inválidos.' }, 400);
       }
