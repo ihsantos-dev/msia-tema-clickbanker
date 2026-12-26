@@ -27,7 +27,7 @@ function safeImage(value: unknown): boolean {
 function safeLink(value: unknown): boolean {
   if (value === undefined || value === '') return true;
   if (typeof value !== 'string' || value.length > 2048) return false;
-  if (value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\')) return true;
+  if (value.startsWith('/') && !value.startsWith('//') && !value.includes('\\\\')) return true;
   try { const u = new URL(value); return u.protocol === 'https:' && !!u.hostname && !u.username && !u.password; }
   catch { return false; }
 }
@@ -81,9 +81,25 @@ function validLanding(v: any): boolean {
   return true;
 }
 async function readBody(request: Request): Promise<any | null> {
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > MAX_BODY_BYTES) throw new RangeError('payload-too-large');
-  try { return JSON.parse(raw); } catch { return null; }
+  const declaredLength = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) throw new RangeError('payload-too-large');
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) { await reader.cancel(); throw new RangeError('payload-too-large'); }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try { return JSON.parse(new TextDecoder().decode(bytes)); } catch { return null; }
 }
 
 export const GET: APIRoute = async ({ request, locals }) => {
