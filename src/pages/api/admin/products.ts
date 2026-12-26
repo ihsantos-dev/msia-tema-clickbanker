@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import seedProducts from '../../../data/products.json';
+import { isSafeImageSource } from '../../../lib/safeImageSource';
 
 export const prerender = false;
 
@@ -138,7 +139,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
       if (product.price !== undefined && (typeof product.price !== 'string' || product.price.length > 80)) return json({ error: 'Preço do produto inválido.' }, 400);
       if (product.blurb !== undefined && (typeof product.blurb !== 'string' || product.blurb.length > 1000)) return json({ error: 'Resumo do produto muito longo.' }, 400);
       if (product.description !== undefined && (typeof product.description !== 'string' || product.description.length > 20000)) return json({ error: 'Descrição do produto muito longa.' }, 400);
-      if (product.image !== undefined && (typeof product.image !== 'string' || product.image.length > 2048)) return json({ error: 'Imagem do produto inválida.' }, 400);
+      if (product.image !== undefined && !isSafeImageSource(product.image)) return json({ error: 'Imagem do produto inválida.' }, 400);
       if (product.active !== undefined && typeof product.active !== 'boolean') return json({ error: 'Status do produto inválido.' }, 400);
       if (product.pros !== undefined && (!Array.isArray(product.pros) || product.pros.length > 30 || product.pros.some(v => typeof v !== 'string' || v.length > 500))) return json({ error: 'Lista de vantagens inválida.' }, 400);
       if (product.cons !== undefined && (!Array.isArray(product.cons) || product.cons.length > 30 || product.cons.some(v => typeof v !== 'string' || v.length > 500))) return json({ error: 'Lista de desvantagens inválida.' }, 400);
