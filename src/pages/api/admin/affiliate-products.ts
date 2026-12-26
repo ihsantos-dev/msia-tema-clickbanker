@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import legacyProducts from '../../../data/affiliateProducts.json';
 import { validateSession } from '../../../lib/auth';
+import { isSafeImageSource } from '../../../lib/safeImageSource';
 
 export const prerender = false;
 const MAX_BODY_BYTES = 5_000_000;
@@ -49,12 +50,13 @@ function validProduct(value: any): value is Product {
   for (const key of ['title', 'description', 'buttonText', 'badge', 'price', 'originalPrice']) {
     if (value[key] !== undefined && (typeof value[key] !== 'string' || value[key].length > 5000)) return false;
   }
-  for (const key of ['amazonUrl', 'image']) {
+  for (const key of ['amazonUrl']) {
     if (value[key]) {
       try { const u = new URL(value[key]); if (u.protocol !== 'https:' || u.username || u.password) return false; }
       catch { return false; }
     }
   }
+  if (value.image !== undefined && !isSafeImageSource(value.image)) return false;
   if (value.extraLinks !== undefined && (!Array.isArray(value.extraLinks) || value.extraLinks.length > 20 ||
       !value.extraLinks.every((x: any) => x && typeof x.label === 'string' && x.label.length <= 100 &&
         typeof x.url === 'string' && (() => {
