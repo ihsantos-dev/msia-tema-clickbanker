@@ -32,6 +32,7 @@ function safeLink(value: unknown): boolean {
   catch { return false; }
 }
 function validValue(value: any, depth = 0): boolean {
+  if (value === undefined) return true;
   if (depth > 8) return false;
   if (value === null || typeof value === 'boolean' || typeof value === 'number') return true;
   if (typeof value === 'string') return value.length <= 10_000;
