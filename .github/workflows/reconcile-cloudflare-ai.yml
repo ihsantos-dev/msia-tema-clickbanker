@@ -42,9 +42,16 @@ jobs:
             git rm -f bun.lock
             git commit --no-edit
           fi
-      - name: Verify lockfile install and Astro build
+      - name: Regenerate npm lockfile and verify build
         run: |
+          npm install --package-lock-only --ignore-scripts
           npm ci
           npm run build
+      - name: Commit regenerated npm lockfile
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git add package-lock.json
+            git commit -m "chore: sync npm lockfile after runtime reconciliation"
+          fi
       - name: Push reconciled branch
         run: git push origin HEAD:feat/cloudflare-workers-ai-content
