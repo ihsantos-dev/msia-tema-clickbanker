@@ -130,7 +130,69 @@ export const POST: APIRoute = async ({ locals, request }) => {
     const manifest = JSON.parse(await manifestFile.async('string'));
 
     if (manifest?.version === 2) {
-      return json({ error: 'Backup editorial v2 detectado. Esta versão completa aceita backups v3; mantenha o arquivo original e use a exportação v3 atualizada.' }, 400);
+      if (!Array.isArray(manifest.posts) || manifest.posts.length > 1000 ||
+          !manifest.posts.every((post: any) => isRecord(post) && typeof post.slug === 'string' &&
+            /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(post.slug) && post.slug.length <= 180 &&
+            typeof post.title === 'string' && post.title.trim() && post.title.length <= 240 &&
+            typeof post.content === 'string' && post.content.trim() && post.content.length <= 500000 &&
+            Number.isFinite(new Date(post.pubDate).getTime())) ||
+          new Set(manifest.posts.map((post: any) => post.slug)).size !== manifest.posts.length) {
+        return json({ error: 'Backup editorial v2 contém artigos inválidos ou slugs duplicados.' }, 400);
+      }
+      const files = Object.values(zip.files).filter((entry: any) => !entry.dir);
+      if (files.some((entry: any) => entry.name !== 'manifest.json' && !entry.name.startsWith('media/'))) {
+        return json({ error: 'O ZIP v2 contém arquivos fora das pastas permitidas.' }, 400);
+      }
+      const images: Array<{ key: string; size: number; mime: string; bytes: Uint8Array }> = [];
+      let totalSize = manifestSize;
+      for (const entry of files.filter((item: any) => item.name.startsWith('media/')) as any[]) {
+        const key = entry.name.slice('media/'.length);
+        const ext = key.split('.').pop()?.toLowerCase();
+        const mime = ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif' } as Record<string,string>)[ext || ''];
+        if (!safeMediaKey(key) || !mime) return json({ error: 'O backup v2 contém caminho ou formato de imagem inválido.' }, 400);
+        const size = Number(entry._data?.uncompressedSize || 0);
+        if (size <= 0 || size > 8 * 1024 * 1024) return json({ error: 'Uma imagem v2 excede 8 MB.' }, 413);
+        totalSize += size;
+        if (totalSize > 50 * 1024 * 1024) return json({ error: 'O backup v2 excede 50 MB descompactados.' }, 413);
+        const bytes = await entry.async('uint8array');
+        if (!validImage(bytes, mime)) return json({ error: 'Uma imagem do backup v2 é inválida.' }, 415);
+        images.push({ key, size, mime, bytes });
+      }
+      const postBytes = manifest.posts.reduce((sum: number, post: any) => sum + post.content.length * 4, 0);
+      if (postBytes > 20 * 1024 * 1024 || images.length > 1000) return json({ error: 'O backup editorial v2 excede os limites.' }, 413);
+      const postItems = await Promise.all(manifest.posts.map(async (post: any) => ({
+        name: post.slug,
+        size: new TextEncoder().encode(post.content).byteLength,
+        exists: !!(await db.prepare('SELECT 1 FROM blog_posts WHERE slug=?').bind(post.slug).first()),
+        post,
+      })));
+      const imagePreviews = await Promise.all(images.map(async image => ({
+        name: image.key, size: image.size, exists: !!(await media.head(image.key)),
+      })));
+      if (mode !== 'apply') return json({
+        manifest: { version: 2, exportedAt: manifest.exportedAt || null },
+        posts: postItems.map(({ name, size, exists }) => ({ name, size, exists })),
+        images: imagePreviews, total_size: totalSize + postBytes,
+      });
+      const imagesResult = [];
+      for (const item of images) {
+        const exists = !!(await media.head(item.key));
+        if (exists && conflict === 'skip') { imagesResult.push({ name: item.key, size: item.size, exists, status: 'skipped' }); continue; }
+        await media.put(item.key, item.bytes, { httpMetadata: { contentType: item.mime, cacheControl: 'public, max-age=31536000, immutable' } });
+        imagesResult.push({ name: item.key, size: item.size, exists, status: exists ? 'overwritten' : 'created' });
+      }
+      const statements = [];
+      const postsResult = [];
+      for (const item of postItems) {
+        if (item.exists && conflict === 'skip') { postsResult.push({ name: item.name, size: item.size, exists: true, status: 'skipped' }); continue; }
+        const post = item.post;
+        statements.push(db.prepare(
+          "INSERT INTO blog_posts(slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(slug) DO UPDATE SET title=excluded.title,description=excluded.description,pub_date=excluded.pub_date,updated_date=excluded.updated_date,hero_image=excluded.hero_image,category=excluded.category,author=excluded.author,draft=excluded.draft,content_html=excluded.content_html,metadata_json=excluded.metadata_json,updated_at=excluded.updated_at"
+        ).bind(post.slug,post.title.trim(),String(post.description||''),new Date(post.pubDate).toISOString(),post.updatedDate ? new Date(post.updatedDate).toISOString() : null,String(post.heroImage||''),String(post.category||''),String(post.author||''),post.draft===true?1:0,post.content,JSON.stringify(post.metadata||{})));
+        postsResult.push({ name: item.name, size: item.size, exists: item.exists, status: item.exists ? 'overwritten' : 'created' });
+      }
+      for (let offset = 0; offset < statements.length; offset += 50) await db.batch(statements.slice(offset, offset + 50));
+      return json({ manifest: { version: 2, exportedAt: manifest.exportedAt || null, applied: true }, posts: postsResult, images: imagesResult, total_size: totalSize + postBytes, applied: true });
     }
     if (manifest?.version !== 3) return json({ error: 'Versão de backup não suportada.' }, 400);
     if (typeof manifest.databaseSha256 !== 'string' || await sha256(new TextEncoder().encode(JSON.stringify(manifest.database))) !== manifest.databaseSha256) {
