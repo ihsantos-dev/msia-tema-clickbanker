@@ -1,4 +1,3 @@
-import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../../lib/auth';
 import siteConfigFallback from '../../../../../data/siteConfig.json';
@@ -44,7 +43,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
-  const env = cloudflareEnv;
+  const env = ((locals as any).cloudflareEnv ?? {});
   const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
     .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
   if (!await validateSession(cookie, env.ADMIN_SESSION_SECRET)) {
