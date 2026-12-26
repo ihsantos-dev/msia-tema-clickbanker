@@ -6,6 +6,7 @@ on:
       - feat/cloudflare-runtime-astro5
   pull_request:
     branches:
+      - feat/cloudflare-workers-foundation
       - feat/cloudflare-runtime-astro5
 
 permissions:
