@@ -329,7 +329,7 @@ function TableSummary({ tables, applied }: { tables: NonNullable<PreviewResult['
           <li key={key} className="px-4 py-2.5 min-h-[44px] text-xs flex items-center gap-2">
             <span className="text-ink flex-1">{labels[key] || key}</span>
             <span className="text-ink-faint">{item.total || 0} no backup</span>
-            {applied ? <span className="font-semibold text-emerald-700">{(item.created || 0) + (item.overwritten || 0) + (item.skipped || 0)} processados</span> : <span className="text-amber-700">{item.existing || 0} existentes</span>}
+            {applied ? <span className="font-semibold text-emerald-700">{item.applied || 0} aplicados · {item.skipped || 0} pulados</span> : <span className="text-amber-700">{item.existing || 0} registros no destino</span>}
           </li>
         ))}
       </ul>
