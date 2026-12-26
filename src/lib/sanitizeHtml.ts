@@ -82,14 +82,14 @@ export async function sanitizeHtml(input: string): Promise<string> {
             if (title) element.setAttribute('title', title.slice(0, 300));
             for (const name of ['width', 'height']) {
               const value = attrs.get(name) || '';
-              if (/^\\d{1,4}$/.test(value) && Number(value) <= 2000) element.setAttribute(name, value);
+              if (/^\d{1,4}$/.test(value) && Number(value) <= 2000) element.setAttribute(name, value);
             }
             element.setAttribute('loading', 'lazy');
             element.setAttribute('decoding', 'async');
           } else if (tag === 'td' || tag === 'th') {
             for (const name of ['colspan', 'rowspan']) {
               const value = attrs.get(name) || '';
-              if (/^\\d{1,2}$/.test(value) && Number(value) >= 1 && Number(value) <= 20) element.setAttribute(name, value);
+              if (/^\d{1,2}$/.test(value) && Number(value) >= 1 && Number(value) <= 20) element.setAttribute(name, value);
             }
           }
         },
