@@ -11,10 +11,11 @@ Este documento descreve a arquitetura em desenvolvimento. A migração Astro 7/C
 - **Workers AI:** binding `AI` e modelo `@cf/google/gemma-4-26b-a4b-it`. A configuração local não força chamadas remotas; inferência real deve ser usada conscientemente, respeitando cotas e limites da conta.
 - **Assets estáticos:** arquivos de `public/` servidos pelo binding `ASSETS`.
 - **Imagens externas:** URLs HTTPS públicas, validadas antes de salvar; não são baixadas nem copiadas. O adapter usa `imageService: 'passthrough'`, sem transformações Astro/Sharp.
-- **Tailwind:** Tailwind 3 mantido, com PostCSS direto. A antiga integração `@astrojs/tailwind` foi removida.
+- **Tailwind:** Tailwind 3 mantido, com PostCSS direto. A antiga integração `@astrojs/tailwind` foi removida. O parser CSS foi atualizado por override compatível.
 - **Astro Sessions:** desativadas no nível principal da configuração; o projeto usa autenticação própria por cookie/HMAC e não precisa de KV para sessões Astro.
+- **Overrides de segurança:** SVGO usa versões corrigidas de `css-select` 7, `css-what` 8.1 e `domutils` 4.1.2; `postcss-selector-parser` está fixado em 6.1.6. O site mantém `imageService: 'passthrough'`, portanto não ativa otimização SVG.
 - **Bindings no SSR:** o middleware importa `env` de `cloudflare:workers` e o disponibiliza em `Astro.locals.cloudflareEnv`. Isso substitui `Astro.locals.runtime`, removido no Astro 6, e mantém os handlers testáveis com locals injetáveis.
-- **Content Collections:** coleção `blog` migrada para `src/content.config.ts` com loader `glob`; renderização usa `render(entry)`.
+- **Content Collections:** coleção `blog` migrada para `src/content.config.ts` com loader `glob`; renderização usa `render(entry)`. `robots.txt` é servido dinamicamente para manter o build offline.
 - **Sem R2:** nenhum bucket é necessário ou provisionado. Upload administrativo retorna HTTP 410 e a antiga rota `/media/*` retorna HTTP 404.
 - **Secrets:** `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET` e `CRON_SECRET` serão configurados apenas no ambiente Cloudflare, nunca versionados.
 - **Cron:** até 3 envios por execução (teto teórico de 288 por dia), elegibilidade consultada em lote no D1 e chave de idempotência da Brevo. Falhas ambíguas ficam para reconciliação; erros permanentes não são repetidos automaticamente.
@@ -41,6 +42,10 @@ Este documento descreve a arquitetura em desenvolvimento. A migração Astro 7/C
 - Cron Trigger a cada 15 minutos.
 
 O antigo `wrangler.jsonc` foi removido da branch de migração. Wrangler permanece como dependência de desenvolvimento apenas para o teste isolado do `HTMLRewriter` em `scripts/test-html-sanitizer.mjs`; não é usado para build, configuração nem deploy do projeto.
+
+## Auditoria de dependências
+
+O lockfile atualizado foi auditado no CI: **2 vulnerabilidades baixas, 0 moderadas, 0 altas e 0 críticas**, tanto na árvore completa quanto nas dependências de produção. As duas referências são o mesmo alerta de Quill 2.0.3, propagado pelo wrapper `react-quill-new`: vulnerabilidade na exportação HTML, sem versão upstream corrigida. O editor não oferece ferramentas de fórmula/vídeo no toolbar, não chama `getSemanticHTML()`/`getHTML()` e o conteúdo salvo passa pelo sanitizador no servidor. O alerta foi mantido documentado em vez de aplicar um fork não oficial.
 
 ## Validação automatizada
 
