@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { sanitizeHtml } from '../../../../lib/sanitizeHtml';
+import { isSafeImageSource } from '../../../../lib/safeImageSource';
 
 async function readTextLimited(request: Request, maxBytes = 550_000): Promise<string | null> {
  const declared = Number(request.headers.get('content-length') || 0);
@@ -32,7 +33,7 @@ function normalize(p:any) {
  if(typeof p.title!=='string'||!p.title.trim()||typeof p.content!=='string'||!p.content.trim()||!p.pubDate) throw new Error('Título, data e conteúdo são obrigatórios.');
  if(p.title.length>240||p.content.length>500000) throw new Error('Artigo excede o limite permitido.');
  if(p.description!==undefined&&(typeof p.description!=='string'||p.description.length>2000))throw new Error('Descrição muito longa.');
- if(p.heroImage!==undefined&&(typeof p.heroImage!=='string'||p.heroImage.length>2048))throw new Error('Imagem de capa inválida.');
+ if(p.heroImage!==undefined&&!isSafeImageSource(p.heroImage))throw new Error('Imagem de capa inválida.');
  if(p.category!==undefined&&(typeof p.category!=='string'||p.category.length>160))throw new Error('Categoria inválida.');
  if(p.author!==undefined&&(typeof p.author!=='string'||p.author.length>160))throw new Error('Autor inválido.');
  if(p.updatedDate!==undefined&&p.updatedDate!==null&&p.updatedDate!==''&&!Number.isFinite(new Date(p.updatedDate).getTime()))throw new Error('Data de atualização inválida.');
