@@ -1,4 +1,3 @@
-import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import JSZip from 'jszip';
 
@@ -44,7 +43,7 @@ async function sha256(bytes: ArrayBuffer | Uint8Array) {
 
 
 export const GET: APIRoute = async ({ locals, url }) => {
-  const env = cloudflareEnv;
+  const env = ((locals as any).cloudflareEnv ?? {});
   const db = env.DB;
   const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
     status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
