@@ -14,8 +14,9 @@ export const GET: APIRoute = async ({ locals, url }) => {
 
   try {
     const rows = await db.prepare(
-      'SELECT slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json FROM blog_posts ORDER BY pub_date DESC LIMIT 1000'
+      'SELECT slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json FROM blog_posts ORDER BY pub_date DESC LIMIT 1001'
     ).all();
+    if ((rows.results ?? []).length > 1000) return json({ error: 'O backup suporta até 1.000 artigos por arquivo. Reduza o conjunto antes de exportar.' }, 413);
     const posts = (rows.results ?? []).map((row: any) => ({
       slug: row.slug, title: row.title, description: row.description, pubDate: row.pub_date,
       updatedDate: row.updated_date, heroImage: row.hero_image, category: row.category,
@@ -33,6 +34,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
         if (key && !key.split('/').some((part: string) => part === '.' || part === '..')) keys.add(key);
       }
     }
+    if (keys.size > 1000) return json({ error: 'O backup referencia mais de 1.000 imagens. Reduza o conjunto antes de exportar.' }, 413);
     const zip = new JSZip();
     zip.file('manifest.json', JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), posts }, null, 2));
     let imageCount = 0;
