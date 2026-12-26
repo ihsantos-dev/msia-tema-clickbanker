@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import legacyLandings from '../../../data/landingPages.json';
 import seedProducts from '../../../data/products.json';
 import { validateSession } from '../../../lib/auth';
+import { isSafeImageSource } from '../../../lib/safeImageSource';
 
 export const prerender = false;
 const MAX_BODY_BYTES = 5_000_000;
@@ -18,16 +19,7 @@ async function authorized(request: Request, env: any) {
   return validateSession(cookie, env.ADMIN_SESSION_SECRET);
 }
 function safeImage(value: unknown): boolean {
-  if (value === undefined || value === '') return true;
-  if (typeof value !== 'string' || value.length > 2048 || /[\\u0000-\\u0020\\\\]/.test(value)) return false;
-  if (value.startsWith('/')) {
-    return !value.startsWith('//') && !value.startsWith('/media/') &&
-      !value.split(/[?#]/, 1)[0].split('/').some(part => part === '..');
-  }
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password;
-  } catch { return false; }
+  return isSafeImageSource(value);
 }
 function safeLink(value: unknown): boolean {
   if (value === undefined || value === '') return true;
