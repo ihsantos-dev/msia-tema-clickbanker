@@ -100,7 +100,7 @@ A renomeação de categorias foi migrada para D1; ainda é necessário validar e
 ## Limitações ainda pendentes
 
 - O `database_id` do Wrangler é intencionalmente um placeholder e precisa ser substituído pelo ID real do D1 antes de qualquer deploy.
-- O arquivo `bun.lock` ainda precisa ser regenerado com Bun após a troca de dependências.
+- O projeto usa `package-lock.json` e `npm ci` no CI; o lockfile Bun não é usado nesta migração.
 - A validação `wrangler deploy --dry-run` confirmou os bindings declarados (D1, R2, AI e ASSETS); ainda falta validar o runtime e as permissões com recursos reais.
 - O workflow de validação executa `astro build` e `wrangler deploy --dry-run` para validar o bundle Worker; os resultados devem ser conferidos no GitHub Actions para cada novo HEAD antes de merge.
 - As definições de sequências e configurações públicas do remetente já são lidas do D1; a chave Brevo permanece em Secret. Os JSON versionados são apenas fallback inicial.
@@ -147,3 +147,13 @@ O arquivo `src/data/siteConfig.json` não deve conter domínio, e-mail, telefone
 ### Segredo de administração
 
 A senha e a chave de assinatura são independentes: `ADMIN_PASSWORD` autentica o login; `ADMIN_SESSION_SECRET` assina os cookies de sessão e deve conter pelo menos 32 bytes aleatórios gerados por fonte criptograficamente segura. Configure ambos como Secrets no Cloudflare, nunca os versione e não reutilize senhas pessoais. Ao migrar, defina os dois novos Secrets antes de ativar a versão; sessões antigas serão invalidadas e será necessário entrar novamente.
+
+
+## Preservação e migração de dados — checklist obrigatório
+
+- O backup ZIP v2 é **somente editorial**: contém artigos do D1 e imagens referenciadas no R2. Não inclui produtos ClickBank, catálogo afiliado, landing pages, leads, histórico de e-mails, sequências, redirects ou configurações. Não usar esse ZIP como backup integral do site.
+- O importador WordPress envia lotes de até 10 artigos; a API limita cada requisição a 6 MB por leitura em streaming. Até quatro imagens distintas por lote são copiadas ao R2, com limite de 8 MB por imagem e 30 MB acumulados. Erros por artigo são devolvidos no relatório, e registros já existentes são ignorados.
+- A importação de backup ZIP limita a requisição multipart a 26 MB por leitura em streaming, o arquivo ZIP a 25 MB, o manifesto a 50 MB, artigos/imagens a 1.000 cada, conteúdo editorial a 20 MB e o conjunto descompactado a 50 MB. Entradas fora de `manifest.json` e `media/`, caminhos inválidos e tipos de imagem não permitidos são rejeitados.
+- Os arquivos `src/data/products.json` e `src/data/landingPages.json` foram esvaziados no commit de 25/12/2026 para remover produtos e landing pages demonstrativos não verificados. Isso não comprova que o ambiente Vercel/produção esteja vazio; não substituir dados operacionais reais por esses arquivos.
+- Os arquivos versionados `subscribers.json` e `emailsSent.json` estão vazios no branch de migração. Como a versão anterior também podia armazenar registros via GitHub Contents API, o estado real de leads e envios precisa ser conferido na origem antes do corte. Dados pessoais não serão importados automaticamente sem revisão específica.
+- Antes do corte, gerar inventário e export seguro dos dados existentes na origem: produtos, landing pages, posts, categorias/autores, configurações, redirects e ativos de mídia. Para leads e histórico de e-mails, definir separadamente se devem ser migrados e como proteger/descartar cópias antigas. Conferir contagens e amostras após importar para D1/R2; manter a origem intacta até a validação final.
