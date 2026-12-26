@@ -29,7 +29,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
 
   try {
     const result = await db.prepare(
-      'SELECT sequence_key AS sequenceKey, SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) AS sent, SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) AS failed, MAX(sent_at) AS lastSentAt FROM email_sequence_sends GROUP BY sequence_key ORDER BY MAX(sent_at) DESC'
+      'SELECT sequence_key AS sequenceKey, SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) AS sent, SUM(CASE WHEN success = 0 AND (error_message IS NULL OR error_message <> 'processing') THEN 1 ELSE 0 END) AS failed, MAX(sent_at) AS lastSentAt FROM email_sequence_sends GROUP BY sequence_key ORDER BY MAX(sent_at) DESC'
     ).bind().all<{ sequenceKey: string; sent: number; failed: number; lastSentAt: string }>();
     const rows = result.results ?? [];
     const lastRunAt = rows.reduce((max, row) => row.lastSentAt > max ? row.lastSentAt : max, '') || null;
