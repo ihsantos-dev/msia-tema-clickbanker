@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { sanitizeHtml } from '../../../../../lib/sanitizeHtml';
 
 async function readTextLimited(request: Request, maxBytes = 550_000): Promise<string | null> {
  const declared = Number(request.headers.get('content-length') || 0);
@@ -45,7 +46,7 @@ export const GET:APIRoute=async({locals,url})=>{
   const q=url.searchParams.get('q')?.trim()||null, status=url.searchParams.get('status')||'all';
   const rows=await db.prepare("SELECT slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json,updated_at FROM blog_posts WHERE (? IS NULL OR title LIKE ? OR slug LIKE ?) AND (?='all' OR (?='draft' AND draft=1) OR (?='published' AND draft=0)) ORDER BY pub_date DESC LIMIT 500")
    .bind(q,q?`%${q}%`:null,q?`%${q}%`:null,status,status,status).all<any>();
-  return json((rows.results||[]).map(r=>({slug:r.slug,title:r.title,description:r.description,pubDate:r.pub_date,updatedDate:r.updated_date,heroImage:r.hero_image,category:r.category,author:r.author,draft:r.draft===1,content:r.content_html,metadata:JSON.parse(r.metadata_json||'{}'),updatedAt:r.updated_at})));
+  const posts=await Promise.all((rows.results||[]).map(async r=>({slug:r.slug,title:r.title,description:r.description,pubDate:r.pub_date,updatedDate:r.updated_date,heroImage:r.hero_image,category:r.category,author:r.author,draft:r.draft===1,content:await sanitizeHtml(r.content_html||''),metadata:JSON.parse(r.metadata_json||'{}'),updatedAt:r.updated_at})));return json(posts);
  }catch{return json({error:'Não foi possível consultar os artigos no D1.'},500);}
 };
 export const POST:APIRoute=async({locals,request})=>{
@@ -53,6 +54,7 @@ export const POST:APIRoute=async({locals,request})=>{
  try{
   const raw=await readTextLimited(request);if(raw===null)return json({error:'Artigo muito grande ou corpo ausente.'},413);
   const p=normalize(JSON.parse(raw));
+  p.content=await sanitizeHtml(p.content);
   await db.prepare('INSERT INTO blog_posts(slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
    .bind(p.slug,p.title,p.description,p.pubDate,p.updatedDate,p.heroImage,p.category,p.author,p.draft?1:0,p.content,JSON.stringify(p.metadata)).run();
   return json({success:true,slug:p.slug},201);
