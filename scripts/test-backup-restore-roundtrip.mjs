@@ -139,7 +139,7 @@ assert.equal(previewBody.tables.clicks.total, 1);
 assert.equal(previewBody.images.length, 0);
 assert.match(previewBody.note, /D1-only/);
 
-const applied = await postImport(targetDb, targetR2, backup, 'apply');
+const applied = await postImport(targetDb, backup, 'apply');
 assert.equal(applied.status, 200, 'restore must succeed');
 assert.equal(targetDb.prepare('SELECT COUNT(*) AS n FROM products').first().n, 1);
 assert.equal(targetDb.prepare('SELECT COUNT(*) AS n FROM landing_pages').first().n, 1);
@@ -152,7 +152,7 @@ assert.equal(targetDb.prepare('SELECT COUNT(*) AS n FROM redirects').first().n, 
 const restoredSettings = JSON.parse(targetDb.prepare('SELECT setting_json FROM app_settings WHERE setting_key=?').bind('siteConfig').first().setting_json);
 assert.equal(restoredSettings.apiKey, undefined, 'redacted secret must not return');
 
-const repeated = await postImport(targetDb, targetR2, backup, 'apply', 'skip');
+const repeated = await postImport(targetDb, backup, 'apply', 'skip');
 assert.equal(repeated.status, 200, 'repeat restore with skip must succeed');
 assert.equal(targetDb.prepare('SELECT COUNT(*) AS n FROM clicks').first().n, 1, 'repeat restore must not duplicate clicks');
 assert.equal(targetDb.prepare('SELECT COUNT(*) AS n FROM email_sequence_sends').first().n, 1, 'repeat restore must not duplicate sequence sends');
@@ -161,7 +161,7 @@ const tamperedZip = await JSZip.loadAsync(backup);
 manifest.databaseSha256 = '0'.repeat(64);
 tamperedZip.file('manifest.json', JSON.stringify(manifest));
 const tampered = await tamperedZip.generateAsync({ type: 'uint8array' });
-const rejected = await postImport(targetDb, targetR2, tampered, 'preview');
+const rejected = await postImport(targetDb, tampered, 'preview');
 assert.equal(rejected.status, 400, 'tampered database checksum must be rejected');
 
 conflictDb.prepare('INSERT INTO subscribers(id,email,name,source,tags_json,status) VALUES(?,?,?,?,?,?)')
