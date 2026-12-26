@@ -29,7 +29,7 @@ jobs:
         run: |
           npx --no-install wrangler d1 execute clickbanker-db --local --persist-to .wrangler/d1-test --command "SELECT (SELECT COUNT(*) FROM products) AS products, (SELECT COUNT(*) FROM landing_pages) AS landing_pages, (SELECT COUNT(*) FROM subscribers) AS subscribers, (SELECT COUNT(*) FROM email_sequence_sends) AS email_sequence_sends, (SELECT COUNT(*) FROM app_settings) AS app_settings, (SELECT COUNT(*) FROM redirects) AS redirects, (SELECT COUNT(*) FROM blog_posts) AS blog_posts;"
           npx --no-install wrangler d1 execute clickbanker-db --local --persist-to .wrangler/d1-test --command "PRAGMA foreign_key_check;"
-      - name: Test backup v3 round-trip with disposable D1/R2 fixtures
+      - name: Test backup v4 D1-only round-trip with disposable D1 fixture
         run: node --experimental-strip-types scripts/test-backup-restore-roundtrip.mjs
       - name: Test HTML sanitizer in Cloudflare Workers runtime
         run: node scripts/test-html-sanitizer.mjs
