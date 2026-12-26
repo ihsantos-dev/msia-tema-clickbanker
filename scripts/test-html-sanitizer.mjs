@@ -1,14 +1,20 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { unlinkSync, writeFileSync } from 'node:fs';
 
-// Wrangler validates the configured assets directory even for this isolated test Worker.
-mkdirSync('dist', { recursive: true });
+// Use an isolated config so this harness does not depend on production D1/R2/assets placeholders.
+const configPath = 'wrangler.sanitizer-test.jsonc';
+writeFileSync(configPath, JSON.stringify({
+  name: 'clickbanker-sanitizer-test',
+  main: './scripts/sanitizer-test-worker.ts',
+  compatibility_date: '2026-12-25',
+  compatibility_flags: ['nodejs_compat']
+}));
 
 const port = 8799;
 const url = `http://127.0.0.1:${port}`;
 const child = spawn('npx', [
-  '--no-install', 'wrangler', 'dev', 'scripts/sanitizer-test-worker.ts',
+  '--no-install', 'wrangler', 'dev', '--config', configPath,
   '--local', '--ip', '127.0.0.1', '--port', String(port)
 ], { stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -58,4 +64,5 @@ try {
   console.log('HTMLRewriter sanitizer tests passed: active content, event handlers, unsafe URLs, external images and safe markup.');
 } finally {
   child.kill('SIGTERM');
+  try { unlinkSync(configPath); } catch {}
 }
