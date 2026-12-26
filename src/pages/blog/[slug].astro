@@ -8,14 +8,14 @@ import PostBottomPlugins from '../../plugins/_slots/PostBottomPlugins.astro';
 import PostAfterPlugins from '../../plugins/_slots/PostAfterPlugins.astro';
 import SocialShare from '../../plugins/social-share/SocialShare.astro';
 import PostVideo from '../../components/ui/PostVideo.astro';
-import { getCollection } from 'astro:content';
+import { getCollection, render } from 'astro:content';
 import { readData } from '../../lib/readData';
 import { sanitizeHtml } from '../../lib/sanitizeHtml';
 import { normalizeCategories, getCategorySlug } from '../../lib/categorySlug';
 import { parseVideoUrl } from '../../lib/videoEmbed';
 import { renderShortcodes, hasShortcodes } from '../../lib/shortcodes';
 import type { Product } from '../../lib/products';
-const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+const runtimeEnv = ((Astro.locals as any).cloudflareEnv ?? {});
 let authorsData: any[] = readData('authors.json', []);
 let rawCategories: any = readData('categories.json', []);
 if (runtimeEnv.DB) {
@@ -42,7 +42,8 @@ let dbPost: any = null;
 if (runtimeEnv.DB && slug) dbPost = await runtimeEnv.DB.prepare('SELECT slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json FROM blog_posts WHERE slug=?').bind(slug).first();
 if (dbPost?.draft === 1) return new Response('Not found', { status: 404 });
 const legacyPosts = await getCollection('blog', ({ data }) => data.draft !== true);
-const legacyPost = legacyPosts.find((item: any) => item.slug === slug);
+const legacyEntry = legacyPosts.find((item: any) => item.id === slug);
+const legacyPost = legacyEntry ? { ...legacyEntry, slug: legacyEntry.id } : null;
 if (!dbPost && !legacyPost) return new Response('Not found', { status: 404 });
 const metadata = dbPost ? JSON.parse(dbPost.metadata_json || '{}') : {};
 const post: any = dbPost ? {
@@ -54,7 +55,7 @@ const post: any = dbPost ? {
     affiliate: metadata.affiliate !== false, videoUrl: metadata.videoUrl, videoPosition: metadata.videoPosition }
 } : legacyPost;
 let Content: any = null;
-if (!dbPost && legacyPost) Content = (await legacyPost.render()).Content;
+if (!dbPost && legacyEntry) Content = (await render(legacyEntry)).Content;
 
 const currentAuthor = authorsData.find((a: any) => a.id === post.data.author || a.name === post.data.author) || authorsData[0] || {
   name: 'Equipe',

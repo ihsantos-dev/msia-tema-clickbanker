@@ -39,7 +39,7 @@ async function authorized(request: Request, env: any) {
 const KEY = 'search_console_settings';
 
 export const GET: APIRoute = async ({ request, locals }) => {
-  const env = (locals as any).runtime?.env ?? {};
+  const env = ((locals as any).cloudflareEnv ?? {});
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {
@@ -56,7 +56,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
 };
 
 export const PUT: APIRoute = async ({ request, locals }) => {
-  const env = (locals as any).runtime?.env ?? {};
+  const env = ((locals as any).cloudflareEnv ?? {});
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {

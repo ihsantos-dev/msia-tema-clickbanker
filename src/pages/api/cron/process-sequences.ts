@@ -43,7 +43,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
-  const env = (locals as any).runtime?.env ?? {};
+  const env = ((locals as any).cloudflareEnv ?? {});
   const cronSecret = env.CRON_SECRET;
   if (!cronSecret || request.headers.get('authorization') !== `Bearer ${cronSecret}`) {
     return json({ success: false, message: 'Não autorizado.' }, 401);

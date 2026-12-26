@@ -6,7 +6,7 @@ import { getCollection } from 'astro:content';
 
 const url = new URL(Astro.request.url);
 const q = (url.searchParams.get('q') || '').trim().toLowerCase();
-const env = (Astro.locals as any).runtime?.env ?? {};
+const env = ((Astro.locals as any).cloudflareEnv ?? {});
 let results: any[] = [];
 
 if (env.DB && q) {

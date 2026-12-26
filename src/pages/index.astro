@@ -5,7 +5,7 @@ import { readData } from '../lib/readData';
 import { colorForCategory, CATEGORY_ORDER } from '../lib/categoryColors';
 
 const siteConfig = readData('siteConfig.json');
-const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+const runtimeEnv = ((Astro.locals as any).cloudflareEnv ?? {});
 let homeData: any = readData('home.json', {});
 if (runtimeEnv.DB) {
   try {

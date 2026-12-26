@@ -10,7 +10,7 @@ import { findLandingBySlug, hexToRgbTriplet, findFontOption, resolveLandingThumb
 import { findProductBySlug, type Product } from '../../lib/products';
 
 const { slug } = Astro.params;
-const env = (Astro.locals as any).runtime?.env ?? {};
+const env = ((Astro.locals as any).cloudflareEnv ?? {});
 const db = env.DB;
 let lp: any = null;
 let product: Product | null = null;

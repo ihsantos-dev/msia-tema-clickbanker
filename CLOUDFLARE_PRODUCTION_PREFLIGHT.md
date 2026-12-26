@@ -8,17 +8,17 @@ Este documento registra a preparação do ambiente Cloudflare sem ativar serviç
 - Subdomínio workers.dev confirmado na conta: `ihsantosbitcoin.workers.dev`.
 - URL planejada para o Worker: `https://clickbanker.ihsantosbitcoin.workers.dev`. **Ainda não está ativa**, pois o Worker `clickbanker` não foi publicado.
 - D1 `clickbanker-db` criado com ID `49dfbd55-83d5-4e9c-b855-5369f89fb0cb`; banco remoto ainda vazio e sem migrações aplicadas.
-- R2 não foi provisionado. A decisão atual é manter o projeto sem R2: binding removido do Wrangler, upload desativado, rota antiga `/media/*` desativada e backup/restauração D1-only v4 implementados. Mídia externa e arquivos estáticos não são copiados pelo backup.
-- Workers AI está declarado no Wrangler com binding `AI` e modelo `@cf/google/gemma-4-26b-a4b-it`; disponibilidade e cotas devem ser confirmadas na conta antes de uso real.
-- Cron de newsletter configurado no Wrangler para cada 15 minutos, com até 3 envios por execução (teto teórico de 288/dia). Elegibilidade é consultada em lote no D1; retries usam chave idempotente da Brevo. Falhas ambíguas e erros permanentes não são repetidos automaticamente; 429 pode ser tentado novamente.
-- `wrangler.jsonc` já contém a URL planejada acima em `SITE_URL`; ela não deve ser tratada como endereço ativo até o Worker existir.
+- R2 não foi provisionado. A decisão atual é manter o projeto sem R2: binding ausente da configuração tipada, upload desativado, rota antiga `/media/*` desativada e backup/restauração D1-only v4 implementados. Mídia externa e arquivos estáticos não são copiados pelo backup.
+- Workers AI está declarado em `cloudflare.config.ts` com binding `AI` e modelo `@cf/google/gemma-4-26b-a4b-it`; disponibilidade e cotas devem ser confirmadas na conta antes de uso real.
+- Cron de newsletter configurado em `cloudflare.config.ts` para cada 15 minutos, com até 3 envios por execução (teto teórico de 288/dia). Elegibilidade é consultada em lote no D1; retries usam chave idempotente da Brevo. Falhas ambíguas e erros permanentes não são repetidos automaticamente; 429 pode ser tentado novamente.
+- `cloudflare.config.ts` contém a URL planejada acima em `SITE_URL`; ela não deve ser tratada como endereço ativo até o Worker existir.
 - Nenhum Worker foi publicado e nenhum dado real foi importado.
 
-- Ferramentas de build (Astro, adapter, integrações e Tailwind) foram movidas para `devDependencies`; atualizações compatíveis com SemVer foram aplicadas ao lockfile e testadas.
+- PR #6 (`chore/astro7-cloudflare-cf-migration`) atualiza Astro para 7.5.x, adapter Cloudflare 15, e usa `cf` com configuração tipada. Tailwind 3 foi preservado via PostCSS; a integração antiga `@astrojs/tailwind` foi removida. A CLI `cf` está em disponibilidade geral (GA) desde 8 de dezembro de 2026.
 - Auditoria `npm audit --omit=dev`: 2 alertas baixos, sem alertas moderados, altos ou críticos nas dependências de produção. Os alertas restantes vêm de Quill 2.0.3 e seu wrapper, relativos à exportação HTML; o advisory não tem patch upstream conhecido.
-- Auditoria completa: 19 alertas (1 crítico, 8 altos, 6 moderados, 4 baixos), concentrados nas dependências de build. `imageService: 'passthrough'` desativa a otimização de imagens Astro/Sharp, que não é usada pelo site. Uma migração principal para Astro 7.4+ e adapter Cloudflare 15+ exige substituir Wrangler pelo CLI `cf` e migrar para `cloudflare.config.ts`; não foi misturada a esta etapa.
-- CI completo passou no HEAD `d2e95776c4a185ca2266811c81903a02f65b9d6f`, run [52005831058](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52005831058), incluindo instalação pelo lockfile, auditoria npm, migrations D1 locais, smoke test, backup D1-only v4, rejeição de backup legado, sanitizador HTML, build Astro e validação do bundle Cloudflare.
-- PRs #1 a #4 continuam abertos e em rascunho. A cadeia de dependências está definida: #1 (`feat/cloudflare-workers-foundation`) → #2 (`feat/cloudflare-runtime-astro5`) → #3 (`feat/cloudflare-d1-redirects`) → #4 (`feat/cloudflare-workers-ai-content`). O PR #4 foi retargetado para a branch do PR #3, sem merge de código.
+- Auditoria do lockfile atualizado do PR #6: **2 alertas baixos, 0 moderados, 0 altos e 0 críticos**, tanto na árvore completa quanto nas dependências de produção. Os dois registros referem-se ao mesmo alerta do Quill 2.0.3 propagado por `react-quill-new`; não existe patch upstream publicado. O toolbar não expõe fórmulas/vídeos e o conteúdo é sanitizado no servidor; o alerta continua documentado porque não existe correção upstream publicada. Os demais alertas foram eliminados por atualizações e overrides testados. A otimização AVIF/Sharp está desativada com `imageService: 'passthrough'`.
+- CI completo do PR #6 passou nos runs [52009685062](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52009685062), [52010467692](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52010467692) e [52018540794](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52018540794): instalação congelada, tipos Cloudflare, auditoria, migrations D1 locais, smoke test, backup v4, sanitizador, `cf build` e `cf deploy --dry-run --prebuilt`. O dry-run não fez upload e não exigiu token Cloudflare. O workflow agora usa permissões `contents: read`, `npm ci` com lockfile versionado e Actions oficiais compatíveis com Node 24 fixadas por SHA.
+- PRs #1 a #4 e o PR #6 continuam abertos e em rascunho. O PR #6 é uma atualização isolada Astro 7/Cloudflare CLI baseada no PR #4. A cadeia de dependências está definida: #1 (`feat/cloudflare-workers-foundation`) → #2 (`feat/cloudflare-runtime-astro5`) → #3 (`feat/cloudflare-d1-redirects`) → #4 (`feat/cloudflare-workers-ai-content`). O PR #4 foi retargetado para a branch do PR #3, sem merge de código.
 - A branch do PR #1 diverge da `main`: está 7 commits à frente e 4 atrás da `main`. É necessário revisar/sincronizar essa divergência antes de qualquer merge sequencial. Não forçar merge nem descartar commits.
 
 ## Bloqueios atuais
@@ -26,7 +26,7 @@ Este documento registra a preparação do ambiente Cloudflare sem ativar serviç
 - [x] Adaptar os campos de imagem do editor de artigos, logo/favicon, autores, produtos e landing pages para URL HTTPS ou assets em `/public`; uploads diretos foram removidos/desativados.
 - [x] Exportação e restauração D1-only implementadas no formato v4; imagens externas e arquivos estáticos não são incluídos.
 - [ ] Fazer revisão visual e testes funcionais de imagens externas e assets `/public` no Worker real, depois de configurar o ambiente.
-- [x] CI automatizado aprovado no HEAD `d2e95776c4a185ca2266811c81903a02f65b9d6f`, run [52005831058](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52005831058): migrations D1 locais, smoke test, backup v4 D1-only e rejeição de backups legados, sanitizador HTML, build Astro e bundle Cloudflare.
+- [x] CI do PR #6 aprovado nos runs [52009685062](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52009685062), [52009850988](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52009850988) e [52010150649](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52010150649), incluindo `cf build` e `cf deploy --dry-run --prebuilt` sem autenticação nem upload.
 - [ ] Executar testes funcionais das rotas no Worker real antes de considerar o ambiente pronto.
 - [ ] Confirmar inventário e estratégia de preservação dos dados da hospedagem anterior, incluindo Brevo. Não assumir que arquivos JSON vazios significam ausência de dados.
 - [ ] Contatos que já cancelaram inscrição não são reativados automaticamente (HTTP 409); implementar um fluxo explícito de nova confirmação antes de permitir reentrada.
@@ -56,12 +56,12 @@ Não coloque valores secretos neste arquivo, no GitHub, em Issues ou no chat. An
 
 A integração GitHub disponível nesta sessão não permite consultar nem configurar a conta Cloudflare. Os comandos abaixo devem ser executados pelo responsável no terminal autenticado. Eles são consultas de identificação/listagem e não aplicam migrations nem publicam o Worker.
 
-Executar localmente, após autenticar Wrangler na conta dedicada ao ClickBanker:
+Executar localmente, após autenticar a Cloudflare CLI na conta dedicada ao ClickBanker:
 
 ```bash
-npx wrangler whoami
-npx wrangler d1 info clickbanker-db
-npx wrangler d1 migrations list clickbanker-db --remote
+npx cf auth whoami
+npx cf d1 list
+npx cf d1 migrations list 49dfbd55-83d5-4e9c-b855-5369f89fb0cb
 ```
 
 Conferir visualmente que a conta e o banco correspondem ao ClickBanker. Não executar `migrations apply` nesta etapa.
@@ -74,13 +74,13 @@ Conferir visualmente que a conta e o banco correspondem ao ClickBanker. Não exe
 - Logo/favicon, imagens de artigos, produtos ClickBank e afiliados, autores, avatares de landing pages, imagens sociais de Sobre/Contato e galeria do Instagram usam URLs HTTPS ou assets estáticos seguros, sem upload direto.
 - Importador WordPress não baixa nem armazena imagens: preserva URLs HTTPS externas seguras no conteúdo e na capa; imagens não são incluídas no backup. A contagem exibida refere-se a imagens de capa externas preservadas.
 - Restauração aceita somente backup D1-only v4. A API rejeita backups legados v2/v3 com HTTP 410 porque dependem de mídia R2; não há importação parcial silenciosa.
-- CI aprovado no HEAD `ce209d8062c5b809d8d23bf1fdae1847478a1de0`, run `52005487707`. A aprovação cobre o código desta branch; não equivale à validação de cada branch-base isolada nem a testes no Worker remoto.
+- CI aprovado no HEAD `ce209d8062c5b809d8d23bf1fdae1847478a1de0`, run `52005487707` (validação anterior; não substitui a execução do HEAD atual). A aprovação cobre o código desta branch; não equivale à validação de cada branch-base isolada nem a testes no Worker remoto.
 
 
 ### 3. Resolver os bloqueios de configuração
 
 - Confirmar que o Worker `clickbanker` poderá usar o subdomínio workers.dev indicado.
-- Configurar os Secrets obrigatórios somente no Worker correto, usando o painel Cloudflare ou `wrangler secret put NOME_DO_SECRET`. Inserir os valores diretamente no prompt seguro do terminal, nunca em argumentos, arquivos ou commits.
+- Configurar os Secrets obrigatórios somente no Worker correto, usando o painel Cloudflare ou `cf workers secrets update NOME_DO_SECRET --worker clickbanker`. Inserir os valores diretamente no prompt seguro do terminal, nunca em argumentos, arquivos ou commits.
 - Configurar integrações opcionais apenas depois de confirmar que serão utilizadas.
 - Não criar R2, habilitar cobrança, mudar DNS ou configurar domínio personalizado.
 
@@ -89,8 +89,8 @@ Conferir visualmente que a conta e o banco correspondem ao ClickBanker. Não exe
 Primeiro revisar a lista e o conteúdo das migrations `0001` a `0004`, confirmar que o banco está vazio e que o ID é o esperado. Só então, em uma etapa separada e deliberada:
 
 ```bash
-npx wrangler d1 migrations apply clickbanker-db --remote
-npx wrangler d1 migrations list clickbanker-db --remote
+npx cf d1 migrations apply 49dfbd55-83d5-4e9c-b855-5369f89fb0cb
+npx cf d1 migrations list 49dfbd55-83d5-4e9c-b855-5369f89fb0cb
 ```
 
 A aplicação remota altera o banco. Não executar junto com outras ações e não importar dados durante a mesma etapa.
@@ -116,8 +116,9 @@ Publicar somente quando todos os itens acima estiverem aprovados, nenhum placeho
 - PR #1: base `main`, branch `feat/cloudflare-workers-foundation`; está 7 commits à frente e 4 atrás de `main`.
 - PR #2: base `feat/cloudflare-workers-foundation`, branch `feat/cloudflare-runtime-astro5`.
 - PR #3: base `feat/cloudflare-runtime-astro5`, branch `feat/cloudflare-d1-redirects`.
-- PR #4: base `feat/cloudflare-d1-redirects`, branch `feat/cloudflare-workers-ai-content`; 566 commits à frente e 0 atrás da base; CI do HEAD atual aprovado. O PR continua em rascunho.
-- Próxima ação de GitHub: revisar os quatro commits exclusivos de `main` e os quatro commits exclusivos do PR #1; só depois sincronizar a branch-base e revalidar a cadeia, sem squash/merge automático enquanto houver divergência.
+- PR #4: base `feat/cloudflare-d1-redirects`, branch `feat/cloudflare-workers-ai-content`; base da migração Astro 7.
+- PR #6: base `feat/cloudflare-workers-ai-content`, branch `chore/astro7-cloudflare-cf-migration`; Astro 7.5.x + adapter 15 + `cf` 1.4.x; CI aprovado, lockfile atualizado e PR ainda em rascunho para revisão.
+- Próxima ação de GitHub: revisar os quatro commits exclusivos de `main` e os quatro commits exclusivos do PR #1; só depois sincronizar a branch-base e revalidar a cadeia. Não fazer merge automático.
 
 ## Ações que permanecem bloqueadas
 

@@ -11,7 +11,7 @@ import {
   type CategoryEntry,
 } from '../../lib/categorySlug';
 
-const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+const runtimeEnv = ((Astro.locals as any).cloudflareEnv ?? {});
 let rawCats: any = readData('categories.json', []);
 if (runtimeEnv.DB) {
   try {
@@ -35,7 +35,7 @@ const allPosts: any[] = [...storedPosts, ...legacyPosts.filter((post: any) => !s
 const postCats = [...new Set(allPosts.map((p: any) => p.data.category).filter(Boolean))];
 const orphans = collectOrphanCategories(postCats, registered);
 const all: CategoryEntry[] = [...registered, ...orphans];
-const entry = all.find(item => item.slug === Astro.params.slug);
+const entry = all.find(item => (item.slug ?? item.id) === Astro.params.slug);
 if (!entry) return new Response('Not found', { status: 404 });
 const posts = allPosts
   .filter((p: any) => categoryMatches(p.data.category, entry))

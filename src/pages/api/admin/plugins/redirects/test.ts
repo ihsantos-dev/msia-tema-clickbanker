@@ -28,8 +28,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     }
 
     try {
-        const runtime = (locals as any).runtime;
-        const env = (runtime?.env ?? {}) as RuntimeEnv;
+        const env = ((locals as any).cloudflareEnv ?? {}) as unknown as RuntimeEnv;
         const configuredOrigin = env.SITE_URL || url.origin;
         const origin = new URL(configuredOrigin).origin;
         const testUrl = new URL(path, origin);

@@ -5,7 +5,7 @@ import { getCollection } from 'astro:content';
 import { CATEGORY_ORDER } from '../../lib/categoryColors';
 
 const legacyPosts = await getCollection('blog', ({ data }) => data.draft !== true);
-const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+const runtimeEnv = ((Astro.locals as any).cloudflareEnv ?? {});
 let storedPosts: any[] = [];
 if (runtimeEnv.DB) {
   try {

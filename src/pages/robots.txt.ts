@@ -2,10 +2,7 @@ import type { APIRoute } from 'astro';
 import { readData } from '../lib/readData';
 import { generateRobotsTxt } from '../lib/robotsDefault';
 
-// Pré-renderiza no build → vira /robots.txt estático servido pelo CDN
-// (em static output isso já é default; em server, força a estática)
-export const prerender = true;
-
+// Em output server, servir robots.txt dinamicamente evita inicializar bindings Cloudflare no build Node.
 export const GET: APIRoute = () => {
     const cfg = readData<any>('siteConfig.json') || {};
     const body = generateRobotsTxt(cfg.url || '', cfg.robots || {});

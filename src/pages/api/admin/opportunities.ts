@@ -32,11 +32,11 @@ function normalizeIntent(v:unknown):Opportunity['intent']{
   return ['informational','commercial','transactional','navigational'].includes(String(v))?v as Opportunity['intent']:'informational';
 }
 export const GET:APIRoute=async({locals})=>{
-  const env=(locals as any).runtime?.env??{};if(!env.DB)return json({error:'Banco D1 indisponível.'},503);
+  const env=((locals as any).cloudflareEnv ?? {});if(!env.DB)return json({error:'Banco D1 indisponível.'},503);
   try{return json({success:true,opportunities:await load(env.DB)});}catch{return json({error:'Não foi possível carregar o Radar.'},500);}
 };
 export const POST:APIRoute=async({locals,request})=>{
-  const env=(locals as any).runtime?.env??{};
+  const env=((locals as any).cloudflareEnv ?? {});
   if(!env.DB)return json({error:'Banco D1 indisponível.'},503);
   if(!env.AI)return json({error:'Workers AI não está configurado neste Worker.'},503);
   const body=await readBody(request);
@@ -76,13 +76,13 @@ Regras: português brasileiro; temas específicos e úteis; não invente volume 
   }
 };
 export const PATCH:APIRoute=async({locals,request})=>{
-  const env=(locals as any).runtime?.env??{};if(!env.DB)return json({error:'Banco D1 indisponível.'},503);
+  const env=((locals as any).cloudflareEnv ?? {});if(!env.DB)return json({error:'Banco D1 indisponível.'},503);
   const body=await readBody(request);if(!body||typeof body.id!=='string'||!['new','reviewing','used','archived'].includes(body.status))return json({error:'Atualização inválida.'},400);
   try{const items=await load(env.DB);const index=items.findIndex(x=>x.id===body.id);if(index<0)return json({error:'Oportunidade não encontrada.'},404);items[index]={...items[index],status:body.status};await save(env.DB,items);return json({success:true,opportunities:items});}
   catch{return json({error:'Não foi possível atualizar a oportunidade.'},500);}
 };
 export const DELETE:APIRoute=async({locals,request})=>{
-  const env=(locals as any).runtime?.env??{};if(!env.DB)return json({error:'Banco D1 indisponível.'},503);
+  const env=((locals as any).cloudflareEnv ?? {});if(!env.DB)return json({error:'Banco D1 indisponível.'},503);
   const body=await readBody(request);if(!body||typeof body.id!=='string')return json({error:'Identificador inválido.'},400);
   try{const items=(await load(env.DB)).filter(x=>x.id!==body.id);await save(env.DB,items);return json({success:true,opportunities:items});}
   catch{return json({error:'Não foi possível remover a oportunidade.'},500);}

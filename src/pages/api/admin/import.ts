@@ -109,7 +109,7 @@ function validateDatabase(database: unknown): { ok: boolean; error?: string; row
 }
 
 export const POST: APIRoute = async ({ locals, request }) => {
-  const env = (locals as any).runtime?.env ?? {};
+  const env = ((locals as any).cloudflareEnv ?? {});
   const db = env.DB;
   if (!db) return json({ error: 'Binding D1 não configurado.' }, 503);
 
