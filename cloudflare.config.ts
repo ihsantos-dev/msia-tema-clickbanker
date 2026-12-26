@@ -16,6 +16,7 @@ export default defineConfig({
             DB: bindings.d1({
                 name: 'clickbanker-db',
                 id: '49dfbd55-83d5-4e9c-b855-5369f89fb0cb',
+                dev: { remote: false },
             }),
             // No remote AI calls during local builds by default. Enable remote:true
             // only when intentionally testing inference and accepting its usage quota.
