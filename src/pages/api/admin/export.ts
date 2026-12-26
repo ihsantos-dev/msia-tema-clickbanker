@@ -114,6 +114,10 @@ export const GET: APIRoute = async ({ locals, url }) => {
       exportedAt: new Date().toISOString(),
       schemaVersion: '0004_admin_login_rate_limit',
       scope: { tables: [...TABLES], mediaPrefixes: MEDIA_PREFIXES },
+      counts: {
+        tables: Object.fromEntries(Object.entries(database).map(([table, rows]) => [table, rows.length])),
+        mediaByPrefix: Object.fromEntries(MEDIA_PREFIXES.map(prefix => [prefix.slice(0, -1), objects.filter(item => item.key.startsWith(prefix)).length])),
+      },
       database,
       databaseSha256: await sha256(new TextEncoder().encode(JSON.stringify(database))),
       redactedSettings,
