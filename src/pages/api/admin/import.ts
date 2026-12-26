@@ -100,16 +100,22 @@ export const POST: APIRoute = async ({ locals, request }) => {
       await media.put(image.key, image.bytes, { httpMetadata: { contentType: image.mime, cacheControl: 'public, max-age=31536000, immutable' } });
       imagesResult.push({ name: image.name, size: image.size, exists, status: exists ? 'overwritten' : 'created' });
     }
+    const postStatements = [];
     for (const item of postItems) {
-      if (item.exists && conflict === 'skip') { postsResult.push({ name: item.name, size: item.size, exists: true, status: 'skipped' }); continue; }
+      if (item.exists && conflict === 'skip') {
+        postsResult.push({ name: item.name, size: item.size, exists: true, status: 'skipped' });
+        continue;
+      }
       const p = item.post;
       const date = new Date(p.pubDate).toISOString();
       const updatedDate = p.updatedDate ? new Date(p.updatedDate).toISOString() : null;
-      await db.prepare(
-        'INSERT OR REPLACE INTO blog_posts(slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,strftime(\'%Y-%m-%dT%H:%M:%fZ\',\'now\'))'
-      ).bind(p.slug,p.title.trim(),String(p.description||''),date,updatedDate,String(p.heroImage||''),String(p.category||''),String(p.author||''),p.draft===true?1:0,p.content,JSON.stringify(p.metadata||{})).run();
+      postStatements.push(db.prepare(
+        "INSERT INTO blog_posts(slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(slug) DO UPDATE SET title=excluded.title,description=excluded.description,pub_date=excluded.pub_date,updated_date=excluded.updated_date,hero_image=excluded.hero_image,category=excluded.category,author=excluded.author,draft=excluded.draft,content_html=excluded.content_html,metadata_json=excluded.metadata_json,updated_at=excluded.updated_at"
+      ).bind(p.slug,p.title.trim(),String(p.description||''),date,updatedDate,String(p.heroImage||''),String(p.category||''),String(p.author||''),p.draft===true?1:0,p.content,JSON.stringify(p.metadata||{})));
       postsResult.push({ name: item.name, size: item.size, exists: item.exists, status: item.exists ? 'overwritten' : 'created' });
     }
+    // D1 batch executa as alterações de artigos em uma única transação.
+    if (postStatements.length) await db.batch(postStatements);
     return json({
       manifest: { version: 2, exportedAt: manifest.exportedAt || null, applied: true },
       posts: postsResult, images: imagesResult,
