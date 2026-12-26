@@ -27,8 +27,9 @@ async function waitForServer() {
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(`Wrangler encerrou antes do teste:\n${logs}`);
     try {
-      const response = await fetch(url, { method: 'POST', body: '<p>ready</p>' });
-      if (response.ok) return;
+      const response = await fetch(url, { method: 'GET' });
+      if (response.status === 405) return;
+      if (response.status >= 500) throw new Error(`Worker respondeu ${response.status}: ${await response.text()}\\n${logs}`);
     } catch {}
     await new Promise(resolve => setTimeout(resolve, 300));
   }
