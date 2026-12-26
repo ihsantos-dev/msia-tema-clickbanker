@@ -82,7 +82,6 @@ export const GET: APIRoute = async ({ request, locals }) => {
           claimed = Number((retry as any)?.meta?.changes || 0) > 0;
         }
         if (!claimed) continue;
-        if (processed >= MAX_SENDS_PER_RUN) break outer;
 
         processed++;
         const htmlContent = String(sequence.body || '').split('\\n')
