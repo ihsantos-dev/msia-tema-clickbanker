@@ -6,6 +6,7 @@ export const prerender = false;
 type Product = { slug: string; name?: string; hoplink?: string; active?: boolean; [key: string]: unknown };
 type D1PreparedStatement = {
   bind(...values: unknown[]): D1PreparedStatement;
+  first<T = unknown>(colName?: string): Promise<T | null>;
   all<T = unknown>(): Promise<{ results?: T[] }>;
   run(): Promise<unknown>;
 };
