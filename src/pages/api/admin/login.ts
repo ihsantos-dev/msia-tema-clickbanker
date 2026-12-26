@@ -12,6 +12,36 @@ async function hashIp(value: string): Promise<string> {
     return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+async function readBodyLimited(request: Request, maxBytes: number): Promise<string | null> {
+    const declaredLength = Number(request.headers.get('content-length') || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) return null;
+    if (!request.body) return '';
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            total += value.byteLength;
+            if (total > maxBytes) {
+                await reader.cancel();
+                return null;
+            }
+            chunks.push(value);
+        }
+    } finally {
+        reader.releaseLock();
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return new TextDecoder().decode(bytes);
+}
+
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
     status,
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
@@ -22,11 +52,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
         const env = (locals as any).runtime?.env ?? {};
         if (!env.ADMIN_PASSWORD || !env.ADMIN_SESSION_SECRET || new TextEncoder().encode(env.ADMIN_SESSION_SECRET).byteLength < 32 || !env.DB) return json({ error: 'Login indisponível: configure ADMIN_PASSWORD, ADMIN_SESSION_SECRET e D1.' }, 503);
 
-        const declaredLength = Number(request.headers.get('content-length') || 0);
-        if (Number.isFinite(declaredLength) && declaredLength > 2048) return json({ error: 'Requisição muito grande.' }, 413);
-        const raw = await request.text();
-        if (new TextEncoder().encode(raw).byteLength > 2048) return json({ error: 'Requisição muito grande.' }, 413);
-        const payload = JSON.parse(raw);
+        const raw = await readBodyLimited(request, 2048);
+        if (raw === null) return json({ error: 'Requisição muito grande.' }, 413);
+        let payload: any;
+        try { payload = JSON.parse(raw); } catch { return json({ error: 'Corpo JSON inválido.' }, 400); }
         if (typeof payload?.password !== 'string' || payload.password.length < 1 || payload.password.length > 1024) {
             return json({ error: 'Senha inválida.' }, 400);
         }
