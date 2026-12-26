@@ -3,7 +3,7 @@ import {
     FileText, Tag, Users, Info, Phone,
     Shield, Settings, LogOut, ExternalLink, Navigation,
     Package, FileArchive, PenLine, ChevronRight, Home, Sparkles,
-    ShoppingBag, Rocket, Megaphone, MousePointerClick, Code2, Radar, SearchCheck,
+    ShoppingBag, Rocket, Megaphone, MousePointerClick, Code2, Radar, SearchCheck, Scale,
 } from 'lucide-react';
 
 interface NavItem {
@@ -131,6 +131,12 @@ export default function AdminNav({ activeSection = '', extraItems = [] }: AdminN
                             href="/admin/opportunities"
                             icon={Radar}
                             active={activeSection === 'opportunities'}
+                        />
+                        <SubNavLink
+                            label="Comparador inteligente"
+                            href="/admin/product-comparator"
+                            icon={Scale}
+                            active={activeSection === 'product-comparator'}
                         />
                         <SubNavLink
                             label="Assistente SEO"
