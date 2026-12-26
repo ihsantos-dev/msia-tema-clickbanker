@@ -108,7 +108,7 @@ function validateDatabase(database: unknown): { ok: boolean; error?: string; row
         try {
           const parsed = JSON.parse(String(row.setting_json));
           const sanitized = JSON.stringify(redactSecrets(parsed));
-          if (/(?:-----BEGIN (?:RSA |EC )?PRIVATE KEY-----|Bearer\\s+[A-Za-z0-9._-]{12,}|sk-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16})/i.test(sanitized)) {
+          if (/(?:-----BEGIN (?:RSA |EC )?PRIVATE KEY-----|Bearer\s+[A-Za-z0-9._-]{12,}|sk-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16})/i.test(sanitized)) {
             return { ok: false, error: 'Uma configuração contém um valor com aparência de credencial; ela foi rejeitada.' };
           }
           row.setting_json = sanitized;
