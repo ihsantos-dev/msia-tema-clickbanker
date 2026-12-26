@@ -17,6 +17,37 @@ type D1 = {
 
 function isSafeHoplink(value: string): boolean { try { const url = new URL(value); return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password; } catch { return false; } }
 
+const MAX_BODY_BYTES = 5_000_000;
+async function readBoundedText(request: Request): Promise<string> {
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw new RangeError('payload-too-large');
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel();
+        throw new RangeError('payload-too-large');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -71,8 +102,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
   if (!db) return json({ error: 'Banco D1 indisponível.' }, 503);
 
   try {
-    const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > 5_000_000) return json({ error: 'Lista de produtos muito grande.' }, 413);
+    const raw = await readBoundedText(request);
     const body = JSON.parse(raw) as { products?: unknown };
     const products = body?.products;
     if (!Array.isArray(products) || products.length > 2000) {
@@ -134,7 +164,8 @@ export const PUT: APIRoute = async ({ request, locals }) => {
 
     await db.batch(statements);
     return json({ ok: true, count: products.length });
-  } catch {
+  } catch (error) {
+    if (error instanceof RangeError) return json({ error: 'Lista de produtos muito grande.' }, 413);
     return json({ error: 'Não foi possível salvar os produtos no D1.' }, 500);
   }
 };
