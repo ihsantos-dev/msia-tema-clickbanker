@@ -2,11 +2,13 @@
 export const prerender = false;
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import SeoAssistant from '../../components/admin/SeoAssistant';
+import AiSeoArticleBuilder from '../../components/admin/AiSeoArticleBuilder';
 ---
 <AdminLayout title="Assistente SEO" activeSection="seo-assistant">
   <div class="mb-6">
     <h1 class="text-2xl font-bold text-ink">Assistente SEO</h1>
-    <p class="mt-1 text-sm text-ink-muted">Revise títulos, descrições, palavras-chave e estrutura dos seus artigos antes de publicar.</p>
+    <p class="mt-1 text-sm text-ink-muted">Planeje conteúdo, gere rascunhos com IA e avalie a qualidade editorial antes de publicar.</p>
   </div>
+  <AiSeoArticleBuilder client:load />
   <SeoAssistant client:load />
 </AdminLayout>
