@@ -59,70 +59,12 @@ async function readBoundedText(request: Request, maxBytes: number): Promise<stri
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return new TextDecoder().decode(bytes);
 }
-const imageTypes: Record<string, { mime: string; ext: string }> = {
-  'image/jpeg': { mime: 'image/jpeg', ext: 'jpg' },
-  'image/png': { mime: 'image/png', ext: 'png' },
-  'image/webp': { mime: 'image/webp', ext: 'webp' },
-  'image/gif': { mime: 'image/gif', ext: 'gif' },
-  'image/avif': { mime: 'image/avif', ext: 'avif' },
-};
-function validImage(bytes: Uint8Array, mime: string) {
-  const signature = String.fromCharCode(...bytes.slice(0, 12));
-  if (mime === 'image/jpeg') return bytes[0] === 255 && bytes[1] === 216;
-  if (mime === 'image/png') return signature.startsWith('\x89PNG');
-  if (mime === 'image/gif') return signature.startsWith('GIF8');
-  if (mime === 'image/webp') return signature.startsWith('RIFF') && signature.slice(8, 12) === 'WEBP';
-  if (mime === 'image/avif') return signature.slice(4, 8) === 'ftyp' && ['avif', 'avis'].includes(signature.slice(8, 12));
-  return false;
-}
-async function importImage(urlText: string, bucket: R2Bucket, imported: Map<string, string>, budget: { bytes: number }) {
-  if (imported.has(urlText)) return imported.get(urlText)!;
-  const url = safeExternalUrl(urlText);
-  if (!url) return '';
-  try {
-    const response = await fetch(url.toString(), {
-      redirect: 'manual',
-      headers: { 'User-Agent': 'ClickBanker-WordPress-Importer/1.0' },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok || response.status >= 300) return '';
-    const type = imageTypes[(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()];
-    if (!type) return '';
-    const declared = Number(response.headers.get('content-length') || 0);
-    if (declared <= 0 || declared > 8 * 1024 * 1024 || budget.bytes + declared > 30 * 1024 * 1024) return '';
-    if (!response.body) return '';
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    while (true) {
-      const part = await reader.read();
-      if (part.done) break;
-      size += part.value.byteLength;
-      if (size > 8 * 1024 * 1024 || budget.bytes + size > 30 * 1024 * 1024) {
-        await reader.cancel();
-        return '';
-      }
-      chunks.push(part.value);
-    }
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-    if (!bytes.length || !validImage(bytes, type.mime)) return '';
-    budget.bytes += bytes.length;
-    const key = `blog/wordpress/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}.${type.ext}`;
-    await bucket.put(key, bytes, { httpMetadata: { contentType: type.mime, cacheControl: 'public, max-age=31536000, immutable' } });
-    const publicUrl = `/media/${key}`;
-    imported.set(urlText, publicUrl);
-    return publicUrl;
-  } catch { return ''; }
-}
-
 export const POST: APIRoute = async ({ request, locals }) => {
   const env = (locals as any).runtime?.env ?? {};
   const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
     .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
   if (!await validateSession(cookie, env.ADMIN_SESSION_SECRET)) return json({ error: 'Não autorizado.' }, 401);
-  if (!env.DB || !env.MEDIA) return json({ error: 'Bindings D1 e R2 não configurados.' }, 503);
+  if (!env.DB) return json({ error: 'Binding D1 não configurado.' }, 503);
 
   try {
     let raw: string;
@@ -138,7 +80,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     const result = {
       success: true,
-      posts: { imported: 0, skipped: 0, errors: [] as string[], imagesImported: 0 },
+      posts: { imported: 0, skipped: 0, errors: [] as string[], imagesImported: 0, imagesKeptExternal: 0 },
       authors: { imported: 0, skipped: 0 },
       categories: { imported: 0, skipped: 0 },
       errors: [] as string[],
@@ -189,19 +131,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (result.categories.imported) await saveSetting(env.DB, 'categories', categories);
     if (result.authors.imported) await saveSetting(env.DB, 'authors', authors);
 
-    const imageMap = new Map<string, string>();
-    const imageBudget = { bytes: 0 };
-    const requestedImages = new Set<string>();
-    for (const post of data.posts) {
-      if (typeof post?.thumbnailUrl === 'string' && post.thumbnailUrl) requestedImages.add(post.thumbnailUrl);
-      if (Array.isArray(post?.imageUrls)) for (const url of post.imageUrls) if (typeof url === 'string' && url) requestedImages.add(url);
-    }
-    const imageUrls = [...requestedImages].slice(0, 4);
-    for (const imageUrl of imageUrls) {
-      const importedUrl = await importImage(imageUrl, env.MEDIA, imageMap, imageBudget);
-      if (importedUrl) result.posts.imagesImported++;
-    }
-
     for (const post of data.posts) {
       try {
         const title = String(post?.title || '').trim().slice(0, 240);
@@ -217,13 +146,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
         const matchingAuthor = authors.find((item: any) => String(item.name || '').toLowerCase() === creator.toLowerCase() || String(item.id || '') === slugify(creator));
         const authorId = authorLookup.get(creator) || String(matchingAuthor?.id || slugify(creator));
         let content = contentRaw;
-        for (const [originalUrl, localUrl] of imageMap) content = content.split(originalUrl).join(localUrl);
-        for (const originalUrl of imageUrls) {
-          if (!imageMap.has(originalUrl) && !safeExternalUrl(originalUrl)) content = content.split(originalUrl).join('');
-        }
         content = await sanitizeHtml(content);
         const originalThumb = String(post.thumbnailUrl || '');
-        const heroImage = imageMap.get(originalThumb) || (safeExternalUrl(originalThumb) ? originalThumb : '');
+        const heroImage = safeExternalUrl(originalThumb) ? originalThumb : '';
+        if (heroImage) result.posts.imagesKeptExternal++;
         await env.DB.prepare(
           'INSERT INTO blog_posts(slug,title,description,pub_date,hero_image,category,author,draft,content_html,metadata_json) VALUES(?,?,?,?,?,?,?,?,?,?)'
         ).bind(
