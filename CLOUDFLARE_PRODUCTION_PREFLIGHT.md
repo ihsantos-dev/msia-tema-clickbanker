@@ -16,9 +16,9 @@ Este documento registra a preparação do ambiente Cloudflare sem ativar serviç
 
 ## Bloqueios atuais
 
-- [ ] Adaptar uploads e entrega de mídia para um modo sem R2. A interface já aceita URLs externas, mas o endpoint de upload e a rota pública `/media/*` ainda dependem de `MEDIA`.
+- [x] Adaptar os campos de imagem do editor de artigos, logo/favicon, autores, produtos e landing pages para URL HTTPS ou assets em `/public`; uploads diretos foram removidos/desativados.
 - [x] Exportação e restauração D1-only implementadas no formato v4; imagens externas e arquivos estáticos não são incluídos.
-- [ ] Revisar visualmente todos os campos de imagem do CMS e testar URLs externas/arquivos estáticos em artigos, produtos, autores, logo/favicon e landing pages.
+- [ ] Fazer revisão visual e testes funcionais de imagens externas e assets `/public` no Worker real, depois de configurar o ambiente.
 - [ ] Confirmar CI e testes funcionais das rotas D1-only antes de considerar o ambiente pronto.
 - [ ] Confirmar inventário e estratégia de preservação dos dados da hospedagem anterior, incluindo Brevo. Não assumir que arquivos JSON vazios significam ausência de dados.
 - [ ] Confirmar quais integrações opcionais serão usadas: Brevo, Amazon PA-API e Google Search Console.
@@ -55,13 +55,16 @@ npx wrangler d1 migrations list clickbanker-db --remote
 
 Conferir visualmente que a conta e o banco correspondem ao ClickBanker. Não executar `migrations apply` nesta etapa.
 
-### 2. Adaptar a aplicação sem R2
+### 2. Estado da adaptação sem R2
 
-- Manter imagens existentes em `public/` e URLs HTTPS externas.
-- Desativar upload R2 com resposta clara e sem simular sucesso.
-- Não converter imagens para Base64 dentro do D1: isso aumentaria o banco e não é uma substituição adequada para armazenamento de mídia.
-- Separar backup D1 de backup de arquivos. A exportação D1 deve avisar que não inclui imagens externas ou arquivos estáticos.
-- Só depois dos testes, retirar a declaração `r2_buckets` do Wrangler e qualquer tipo/importação que exija o binding.
+- Manter imagens em `public/` e URLs HTTPS externas. O backup D1-only v4 não copia esses arquivos nem baixa imagens externas.
+- Upload administrativo desativado com resposta HTTP 410; rota pública antiga `/media/*` retorna 404. Imagens legadas que apontam para `/media/...` não funcionarão neste modo e exigem inventário/migração deliberada antes de qualquer corte.
+- Editor de artigos: capa por URL/caminho `/public`; imagens inline inseridas por URL; imagens `data:image/...;base64` são recusadas ao salvar para evitar gravar blobs grandes no D1.
+- Logo/favicon, avatares de depoimentos, produtos e autores usam URLs externas ou assets estáticos, sem upload direto.
+- Importador WordPress não baixa nem armazena imagens: preserva URLs HTTPS externas seguras no conteúdo e na capa; imagens não são incluídas no backup.
+- Não provisionar R2 nem restaurar backups antigos v2/v3 que dependam de objetos R2 sem planejar previamente a compatibilidade.
+- Confirmar no CI o build e os testes após estas mudanças. O CI anterior do commit `7b43a9b558b4ab0251a1d6940469f1b2cf9cd9c2` passou no run `51999171703`; as alterações mais recentes ainda precisam de validação.
+
 
 ### 3. Resolver os bloqueios de configuração
 
