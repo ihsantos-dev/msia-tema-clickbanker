@@ -1,10 +1,11 @@
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../../lib/auth';
 
 export const prerender = false;
 
 export const GET: APIRoute = async ({ request, locals }) => {
-  const env = (locals as any).runtime?.env ?? {};
+  const env = cloudflareEnv;
   const cookie = request.headers.get('cookie')?.split(';').map(value => value.trim())
     .find(value => value.startsWith('admin_session='))?.slice('admin_session='.length);
   if (!await validateSession(cookie, env.ADMIN_SESSION_SECRET)) {
