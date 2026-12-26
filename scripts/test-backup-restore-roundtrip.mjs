@@ -139,6 +139,12 @@ assert.equal(previewBody.tables.clicks.total, 1);
 assert.equal(previewBody.images.length, 0);
 assert.match(previewBody.note, /D1-only/);
 
+const legacyZip = new JSZip();
+legacyZip.file('manifest.json', JSON.stringify({ version: 3 }));
+const legacyBytes = new Uint8Array(await legacyZip.generateAsync({ type: 'uint8array' }));
+const legacyResponse = await postImport(targetDb, legacyBytes, 'preview');
+assert.equal(legacyResponse.status, 410, 'legacy v2/v3 backups requiring R2 must be rejected explicitly');
+
 const applied = await postImport(targetDb, backup, 'apply');
 assert.equal(applied.status, 200, 'restore must succeed');
 assert.equal(targetDb.prepare('SELECT COUNT(*) AS n FROM products').first().n, 1);
@@ -169,7 +175,7 @@ conflictDb.prepare('INSERT INTO subscribers(id,email,name,source,tags_json,statu
 const identityConflict = await postImport(conflictDb, backup, 'preview');
 assert.equal(identityConflict.status, 409, 'subscriber identity mismatch must be rejected');
 
-console.log('Backup v4 D1-only round-trip passed: export, preview, restore, repeat-restore idempotency, redaction, checksum rejection, subscriber conflict.');
+console.log('Backup v4 D1-only round-trip passed: export, preview, restore, repeat-restore idempotency, redaction, checksum rejection, legacy R2 backup rejection, subscriber conflict.');
 sourceDb.close();
 targetDb.close();
 conflictDb.close();
