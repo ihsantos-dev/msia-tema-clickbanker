@@ -1,4 +1,3 @@
-import { env as cloudflareEnv } from 'cloudflare:workers';
 /**
  * API Route: /api/admin/plugins/redirects
  *
@@ -41,7 +40,7 @@ async function readJsonBody(request: Request): Promise<unknown> {
 type RuntimeEnv = { DB?: D1Database };
 
 function getDb(locals: App.Locals): D1Database | null {
-    return (cloudflareEnv as unknown as RuntimeEnv).DB ?? null;
+    return (((Astro.locals as any).cloudflareEnv ?? {}) as unknown as RuntimeEnv).DB ?? null;
 }
 
 function json(data: unknown, status = 200): Response {
