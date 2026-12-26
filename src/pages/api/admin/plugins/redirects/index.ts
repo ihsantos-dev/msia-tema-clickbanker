@@ -9,6 +9,34 @@ import { toPath } from '../../../../../lib/vercelJson';
 
 export const prerender = false;
 
+const MAX_BODY_BYTES = 1_000_000;
+async function readJsonBody(request: Request): Promise<unknown> {
+    const declared = Number(request.headers.get('content-length') || 0);
+    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw new RangeError('payload-too-large');
+    if (!request.body) throw new Error('Corpo vazio.');
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            total += value.byteLength;
+            if (total > MAX_BODY_BYTES) {
+                await reader.cancel();
+                throw new RangeError('payload-too-large');
+            }
+            chunks.push(value);
+        }
+    } finally { reader.releaseLock(); }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    try { return JSON.parse(new TextDecoder().decode(bytes)); }
+    catch { throw new Error('JSON inválido.'); }
+}
+
+
 type RuntimeEnv = { DB?: D1Database };
 
 function getDb(locals: App.Locals): D1Database | null {
@@ -121,7 +149,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     if (!db) return json({ error: 'Binding D1 (DB) não configurado.' }, 503);
 
     try {
-        const body = await request.json();
+        const body = await readJsonBody(request);
         const redirects = normalizeAndValidate(body);
         const statements = [
             db.prepare('DELETE FROM redirects'),
@@ -134,6 +162,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
         await db.batch(statements);
         return json({ success: true, count: redirects.length });
     } catch (err: any) {
+        if (err instanceof RangeError) return json({ error: 'A lista de redirecionamentos excede 1 MB.' }, 413);
         return json({ error: err?.message || 'Não foi possível salvar os redirecionamentos.' }, 400);
     }
 };
