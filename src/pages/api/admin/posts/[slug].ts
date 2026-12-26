@@ -27,6 +27,19 @@ type Env={DB?:D1Database};
 const dbFrom=(l:App.Locals)=>(((l as any).runtime?.env??{}) as Env).DB??null;
 const json=(d:unknown,s=200)=>new Response(JSON.stringify(d),{status:s,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
 const valid=(s:string)=>s.length<=180&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s);
+function normalize(p:any) {
+ if(!p || typeof p!=='object' || Array.isArray(p) || !valid(typeof p.slug==='string'?p.slug:'')) throw new Error('Slug inválido.');
+ if(typeof p.title!=='string'||!p.title.trim()||typeof p.content!=='string'||!p.content.trim()||!p.pubDate) throw new Error('Título, data e conteúdo são obrigatórios.');
+ if(p.title.length>240||p.content.length>500000) throw new Error('Artigo excede o limite permitido.');
+ if(p.description!==undefined&&(typeof p.description!=='string'||p.description.length>2000))throw new Error('Descrição muito longa.');
+ if(p.heroImage!==undefined&&(typeof p.heroImage!=='string'||p.heroImage.length>2048))throw new Error('Imagem de capa inválida.');
+ if(p.category!==undefined&&(typeof p.category!=='string'||p.category.length>160))throw new Error('Categoria inválida.');
+ if(p.author!==undefined&&(typeof p.author!=='string'||p.author.length>160))throw new Error('Autor inválido.');
+ if(p.updatedDate!==undefined&&p.updatedDate!==null&&p.updatedDate!==''&&!Number.isFinite(new Date(p.updatedDate).getTime()))throw new Error('Data de atualização inválida.');
+ if(p.metadata!==undefined&&(!p.metadata||typeof p.metadata!=='object'||Array.isArray(p.metadata)))throw new Error('Metadados inválidos.');
+ const date=new Date(p.pubDate); if(!Number.isFinite(date.getTime())) throw new Error('Data inválida.');
+ return {slug:p.slug,title:p.title.trim(),description:p.description||'',pubDate:date.toISOString(),updatedDate:p.updatedDate?new Date(p.updatedDate).toISOString():null,heroImage:p.heroImage||'',category:p.category||'',author:p.author||'',draft:p.draft===true,content:p.content,metadata:p.metadata&&typeof p.metadata==='object'&&!Array.isArray(p.metadata)?p.metadata:{}};
+}
 export const GET:APIRoute=async({locals,params})=>{
  const db=dbFrom(locals),slug=params.slug||'';if(!db)return json({error:'Binding D1 (DB) não configurado.'},503);if(!valid(slug))return json({error:'Slug inválido.'},400);
  try{const r=await db.prepare('SELECT slug,title,description,pub_date,updated_date,hero_image,category,author,draft,content_html,metadata_json FROM blog_posts WHERE slug=?').bind(slug).first<any>();if(!r)return json({error:'Artigo não encontrado.'},404);return json({slug:r.slug,title:r.title,description:r.description,pubDate:r.pub_date,updatedDate:r.updated_date,heroImage:r.hero_image,category:r.category,author:r.author,draft:r.draft===1,content:await sanitizeHtml(r.content_html||''),metadata:JSON.parse(r.metadata_json||'{}')});}catch{return json({error:'Não foi possível consultar o artigo.'},500);}
