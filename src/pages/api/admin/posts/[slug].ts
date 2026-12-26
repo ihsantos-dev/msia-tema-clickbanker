@@ -1,4 +1,26 @@
 import type { APIRoute } from 'astro';
+
+async function readTextLimited(request: Request, maxBytes = 550_000): Promise<string | null> {
+ const declared = Number(request.headers.get('content-length') || 0);
+ if (declared > maxBytes || !request.body) return null;
+ const reader = request.body.getReader();
+ const chunks: Uint8Array[] = [];
+ let total = 0;
+ try {
+  while (true) {
+   const { done, value } = await reader.read();
+   if (done) break;
+   total += value.byteLength;
+   if (total > maxBytes) { await reader.cancel(); return null; }
+   chunks.push(value);
+  }
+ } finally { reader.releaseLock(); }
+ const bytes = new Uint8Array(total);
+ let offset = 0;
+ for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+ return new TextDecoder().decode(bytes);
+}
+
 export const prerender=false;
 type Env={DB?:D1Database};
 const dbFrom=(l:App.Locals)=>(((l as any).runtime?.env??{}) as Env).DB??null;
@@ -11,7 +33,7 @@ export const GET:APIRoute=async({locals,params})=>{
 export const PUT:APIRoute=async({locals,params,request})=>{
  const db=dbFrom(locals),slug=params.slug||'';if(!db)return json({error:'Binding D1 (DB) não configurado.'},503);if(!valid(slug))return json({error:'Slug inválido.'},400);
  try{
-  const raw=await request.text();if(new TextEncoder().encode(raw).byteLength>550000)return json({error:'Artigo muito grande.'},413);
+  const raw=await readTextLimited(request);if(raw===null)return json({error:'Artigo muito grande ou corpo ausente.'},413);
   const p=JSON.parse(raw);
   if(p?.updatedDate && !Number.isFinite(new Date(p.updatedDate).getTime()))return json({error:'Data de atualização inválida.'},400);
   if(p?.metadata!==undefined && (!p.metadata || typeof p.metadata!=='object' || Array.isArray(p.metadata)))return json({error:'Metadados inválidos.'},400);
