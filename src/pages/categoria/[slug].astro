@@ -1,5 +1,4 @@
 ---
-import { env as cloudflareEnv } from 'cloudflare:workers';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PostCard from '../../components/ui/PostCard.astro';
 import { getCollection } from 'astro:content';
@@ -12,7 +11,7 @@ import {
   type CategoryEntry,
 } from '../../lib/categorySlug';
 
-const runtimeEnv = cloudflareEnv;
+const runtimeEnv = ((Astro.locals as any).cloudflareEnv ?? {});
 let rawCats: any = readData('categories.json', []);
 if (runtimeEnv.DB) {
   try {
