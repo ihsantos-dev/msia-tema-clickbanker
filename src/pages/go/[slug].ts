@@ -19,7 +19,7 @@ export const GET: APIRoute = async ({ params, request, locals }) => {
     return new Response('Bad request: missing slug', { status: 400 });
   }
 
-  const env = ((Astro.locals as any).cloudflareEnv ?? {});
+  const env = ((locals as any).cloudflareEnv ?? {});
   const db = env.DB as D1Database | undefined;
   let product: Product | null = null;
 
