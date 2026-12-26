@@ -1,0 +1,37 @@
+name: Validate D1 redirects migration
+
+on:
+  push:
+    branches:
+      - feat/cloudflare-d1-redirects
+  pull_request:
+    branches:
+      - feat/cloudflare-d1-redirects
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-d1-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Apply D1 migrations to disposable local database
+        run: bunx wrangler d1 migrations apply clickbanker-db --local
+
+      - name: Build Astro for Cloudflare
+        run: bun run build
