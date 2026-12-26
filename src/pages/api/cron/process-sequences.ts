@@ -73,13 +73,14 @@ export const GET: APIRoute = async ({ request, locals }) => {
         ? sequence.id : `legacy_${index}`;
       const sequenceKey = rawSequenceId.startsWith('legacy_')
         ? rawSequenceId.slice('legacy_'.length) : rawSequenceId;
+      const eligibleBefore = new Date(Date.now() - delayDays * 24 * 60 * 60 * 1000).toISOString();
       const statement = db.prepare(
-        `SELECT s.id, s.email, s.subscribed_at
+        `SELECT s.id, s.email
          FROM subscribers s
          LEFT JOIN email_sequence_sends e
            ON e.subscriber_id = s.id AND e.sequence_key = ?
          WHERE s.status = 'active'
-           AND julianday(s.subscribed_at) <= julianday('now') - ?
+           AND s.subscribed_at <= ?
            AND (
              e.id IS NULL OR (
                e.success = 0
@@ -92,7 +93,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
            )
          ORDER BY s.id
          LIMIT ?`
-      ).bind(sequenceKey, delayDays, MAX_SENDS_PER_RUN);
+      ).bind(sequenceKey, eligibleBefore, MAX_SENDS_PER_RUN);
       return { sequence, sequenceKey, statement };
     }).filter((item: any) => item !== null) as Array<{
       sequence: any;
