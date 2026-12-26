@@ -2,6 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { getCollection } from 'astro:content';
 import { readData } from '../lib/readData';
+import { sanitizeHtml } from '../lib/sanitizeHtml';
 import { colorForCategory } from '../lib/categoryColors';
 import { normalizeCategories, getCategorySlug } from '../lib/categorySlug';
 
@@ -58,6 +59,7 @@ const isHtmlBody = /^\s*</.test(rawBody.trim());
 const processedHtml = hasShortcodes && isHtmlBody
   ? renderShortcodes(rawBody, allProducts)
   : null;
+const safePostHtml = await sanitizeHtml(processedHtml ?? rawBody);
 
 const catColor = colorForCategory(data.category);
 
@@ -225,11 +227,11 @@ const videoPosition = data.videoPosition || 'after-hero';
 
           <div class="prose-msia max-w-none">
             {processedHtml ? (
-              <Fragment set:html={processedHtml} />
+              <Fragment set:html={safePostHtml} />
             ) : Content ? (
               <Content />
             ) : (
-              <Fragment set:html={rawBody} />
+              <Fragment set:html={safePostHtml} />
             )}
           </div>
 
