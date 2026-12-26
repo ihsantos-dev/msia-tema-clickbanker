@@ -16,7 +16,7 @@ export default function OpportunityRadar(){
  const remove=async(item:Item)=>{if(!window.confirm('Remover esta oportunidade do Radar?'))return;setBusy(item.id);try{const d=await request('DELETE',{id:item.id});setItems(d.opportunities);}catch(e:any){setError(e.message);}finally{setBusy('');}};
  const createDraft=async(item:Item)=>{
   setBusy(item.id);setError('');setNotice('');
-  const slug=item.topic.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,180).replace(/-+$/g,'');
+  const slug=item.topic.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,180).replace(/-+$/g,'');
   const outlines=[
    {level:'h2',text:'O que você precisa saber sobre '+item.keyword},
    {level:'h2',text:'Como avaliar as principais opções e características'},
