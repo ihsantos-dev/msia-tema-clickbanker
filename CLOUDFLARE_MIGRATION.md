@@ -49,9 +49,9 @@ O lockfile atualizado foi auditado no CI: **2 vulnerabilidades baixas, 0 moderad
 
 ## Validação automatizada
 
-O workflow **Validate Astro 7 and Cloudflare CLI** executa:
+O workflow **Validate Astro 7 and Cloudflare CLI** executa, com permissões `contents: read` e Actions oficiais fixadas por SHA (checkout v7.0.1 e setup-node v7.2.0, runtime Node 24):
 
-1. Regeneração do lockfile e instalação congelada.
+1. Instalação congelada com `npm ci` a partir do lockfile versionado (sem regeneração automática nem escrita no repositório).
 2. Geração de tipos Cloudflare.
 3. Auditoria de dependências.
 4. Migrations D1 e smoke test somente em estado local descartável.
@@ -59,7 +59,7 @@ O workflow **Validate Astro 7 and Cloudflare CLI** executa:
 6. Teste do sanitizador no runtime Workers.
 7. `cf build` e `cf deploy --dry-run --prebuilt`, sem upload.
 
-A aprovação do CI não substitui testes funcionais no Worker real. O PR #6 permanece em rascunho até a revisão integral.
+O CI passou no run [52018971601](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52018971601), após a atualização das Actions para versões compatíveis com Node 24. A aprovação do CI não substitui testes funcionais no Worker real. O PR #6 permanece em rascunho até a revisão integral.
 
 ## Estado da infraestrutura
 
