@@ -1,5 +1,4 @@
 ---
-import { env as cloudflareEnv } from 'cloudflare:workers';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import PostCard from '../components/ui/PostCard.astro';
 import Sidebar from '../components/sidebar/Sidebar.astro';
@@ -7,7 +6,7 @@ import { getCollection } from 'astro:content';
 
 const url = new URL(Astro.request.url);
 const q = (url.searchParams.get('q') || '').trim().toLowerCase();
-const env = cloudflareEnv;
+const env = ((Astro.locals as any).cloudflareEnv ?? {});
 let results: any[] = [];
 
 if (env.DB && q) {
