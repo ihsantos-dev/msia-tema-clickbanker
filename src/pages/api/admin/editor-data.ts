@@ -12,6 +12,29 @@ import contato from '../../../data/contato.json';
 import pluginsConfig from '../../../data/pluginsConfig.json';
 import { validateSession } from '../../../lib/auth';
 
+
+async function readJsonLimited(request: Request): Promise<any | null> {
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (declared > 409600) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 409600) { await reader.cancel(); return null; }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try { return JSON.parse(new TextDecoder().decode(bytes)); } catch { return null; }
+}
+
 export const prerender = false;
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
@@ -206,7 +229,8 @@ export const PUT: APIRoute = async ({ request, locals }) => {
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {
-    const body = await request.json().catch(() => null) as any;
+    const body = await readJsonLimited(request) as any;
+    if (!body) return json({ error: 'Corpo JSON inválido ou maior que 400 KB.' }, 413);
     const type = body?.type;
     const data = body?.data;
     if (type === 'categories' ? !validCategories(data) : type === 'authors' ? !validAuthors(data) : type === 'home' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'siteConfig' ? !validSiteConfig(data) : type === 'menu' ? !validMenu(data) : type === 'privacy' || type === 'terms' ? !validLegal(data) : type === 'sobre' || type === 'contato' ? (!data || typeof data !== 'object' || Array.isArray(data)) : type === 'adsense' ? (!data || typeof data !== 'object' || Array.isArray(data) || (data.publisherId !== undefined && (typeof data.publisherId !== 'string' || data.publisherId.length > 80 || (data.publisherId !== '' && !/^ca-pub-[0-9]{8,30}$/.test(data.publisherId))))) : type === 'emailList' ? !validEmailList(data) : type === 'promoBar' ? !validPromoBar(data) : type === 'pluginSettings' ? !validPluginSettings(data) : true) {
