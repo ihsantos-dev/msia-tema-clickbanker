@@ -1,22 +1,26 @@
 # Checklist de pré-produção — ClickBanker
 
-Este documento organiza a preparação do ambiente Cloudflare sem ativar serviços, aplicar migrações remotas, importar dados ou publicar o Worker.
+Este documento registra a preparação do ambiente Cloudflare sem ativar serviços pagos, aplicar migrações remotas, importar dados ou publicar o Worker.
 
 ## Estado confirmado em 26/12/2026
 
 - Conta Cloudflare dedicada ao ClickBanker.
+- Subdomínio workers.dev confirmado na conta: `ihsantosbitcoin.workers.dev`.
+- URL planejada para o Worker: `https://clickbanker.ihsantosbitcoin.workers.dev`. **Ainda não está ativa**, pois o Worker `clickbanker` não foi publicado.
 - D1 `clickbanker-db` criado com ID `49dfbd55-83d5-4e9c-b855-5369f89fb0cb`; banco remoto ainda vazio e sem migrações aplicadas.
-- R2 não ativado nem provisionado. O bucket `clickbanker-uploads` está declarado no Wrangler, mas não existe ainda.
-- Workers AI está declarado no Wrangler com binding `AI` e modelo `@cf/google/gemma-4-26b-a4b-it`.
-- `SITE_URL` permanece como `https://example.com`; não é um valor válido para produção.
-- Nenhum Worker foi publicado e nenhum dado foi importado.
-- CI do HEAD `4af5f56e0f5e2e9fde9edad3caff403f17721629` passou no run [51995362119](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/51995362119).
+- R2 não foi provisionado. A decisão atual é manter o projeto sem R2 para respeitar a meta de operar no plano gratuito; o código ainda tem dependências obrigatórias de mídia que precisam ser adaptadas antes do deploy.
+- Workers AI está declarado no Wrangler com binding `AI` e modelo `@cf/google/gemma-4-26b-a4b-it`; disponibilidade e cotas devem ser confirmadas na conta antes de uso real.
+- `wrangler.jsonc` já contém a URL planejada acima em `SITE_URL`; ela não deve ser tratada como endereço ativo até o Worker existir.
+- Nenhum Worker foi publicado e nenhum dado real foi importado.
+- CI do commit `d9eef57fbbbb98d820c33e71a14043d630cf6795` passou no run [51998158916](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/51998158916).
 
-## Decisões necessárias antes de qualquer publicação
+## Bloqueios atuais
 
-- [ ] Definir a URL HTTPS pública definitiva. Não substituir `SITE_URL` por domínio de exemplo.
-- [ ] Decidir expressamente se aceita provisionar R2 e os possíveis custos acima das franquias gratuitas. Até essa decisão, não criar o bucket.
-- [ ] Confirmar o inventário e a estratégia de preservação dos dados da hospedagem anterior, incluindo Brevo. Não assumir que arquivos JSON vazios significam ausência de dados.
+- [ ] Adaptar uploads e entrega de mídia para um modo sem R2. A interface já aceita URLs externas, mas o endpoint de upload e a rota pública `/media/*` ainda dependem de `MEDIA`.
+- [ ] Adaptar exportação/importação para backup D1 sem R2, deixando explícito que arquivos de mídia externos não são incluídos. Não chamar esse modo de backup completo.
+- [ ] Revisar os componentes e fluxos que dependem de uploads (CMS, produtos, autores, logo/favicon e imagens de landing pages) e oferecer alternativa clara por URL ou arquivos estáticos.
+- [ ] Executar build e testes após as adaptações; não remover apenas o binding R2 do Wrangler sem alterar os fluxos dependentes.
+- [ ] Confirmar inventário e estratégia de preservação dos dados da hospedagem anterior, incluindo Brevo. Não assumir que arquivos JSON vazios significam ausência de dados.
 - [ ] Confirmar quais integrações opcionais serão usadas: Brevo, Amazon PA-API e Google Search Console.
 - [ ] Gerar os segredos administrativos novos, de forma independente e segura, fora do Git.
 
@@ -24,13 +28,13 @@ Este documento organiza a preparação do ambiente Cloudflare sem ativar serviç
 
 | Tipo | Nome | Tratamento |
 |---|---|---|
-| Worker variable | `SITE_URL` | Obrigatória; URL HTTPS definitiva. |
+| Worker variable | `SITE_URL` | URL planejada; confirmar após criar o Worker. |
 | Worker secret | `ADMIN_PASSWORD` | Obrigatório para login administrativo. |
 | Worker secret | `ADMIN_SESSION_SECRET` | Obrigatório; mínimo de 32 bytes aleatórios. |
 | Worker secret | `CRON_SECRET` | Obrigatório para autenticar a chamada do Cron. |
-| Worker binding | `DB` | D1 `clickbanker-db`, ID já declarado. |
+| Worker binding | `DB` | D1 `clickbanker-db`, ID já declarado; remoto ainda vazio. |
 | Worker binding | `AI` | Workers AI; modelo configurado por `AI_TEXT_MODEL`. |
-| Worker binding | `MEDIA` | R2 `clickbanker-uploads`; bloqueado até decisão e provisionamento explícitos. |
+| Worker binding | `MEDIA` | R2 `clickbanker-uploads`; não provisionar. Remover a dependência no código antes do deploy. |
 | Integração opcional | `BREVO_API_KEY` | Configurar como Secret apenas se Brevo for usado. |
 | Integração opcional | `AMAZON_ACCESS_KEY`, `AMAZON_SECRET_KEY` | Somente se a importação PA-API for usada. |
 | Integração opcional | `GSC_SERVICE_ACCOUNT_JSON` | Somente se Search Console for usado. |
@@ -51,14 +55,22 @@ npx wrangler d1 migrations list clickbanker-db --remote
 
 Conferir visualmente que a conta e o banco correspondem ao ClickBanker. Não executar `migrations apply` nesta etapa.
 
-### 2. Resolver os bloqueios de configuração
+### 2. Adaptar a aplicação sem R2
 
-- Definir a URL HTTPS definitiva e substituir o placeholder em `wrangler.jsonc`.
-- Confirmar a decisão de R2 antes de criar `clickbanker-uploads`. O código usa o binding `MEDIA`; não publicar uma configuração que declare o bucket sem provisioná-lo.
+- Manter imagens existentes em `public/` e URLs HTTPS externas.
+- Desativar upload R2 com resposta clara e sem simular sucesso.
+- Não converter imagens para Base64 dentro do D1: isso aumentaria o banco e não é uma substituição adequada para armazenamento de mídia.
+- Separar backup D1 de backup de arquivos. A exportação D1 deve avisar que não inclui imagens externas ou arquivos estáticos.
+- Só depois dos testes, retirar a declaração `r2_buckets` do Wrangler e qualquer tipo/importação que exija o binding.
+
+### 3. Resolver os bloqueios de configuração
+
+- Confirmar que o Worker `clickbanker` poderá usar o subdomínio workers.dev indicado.
 - Configurar os Secrets obrigatórios somente no Worker correto, usando o painel Cloudflare ou `wrangler secret put NOME_DO_SECRET`. Inserir os valores diretamente no prompt seguro do terminal, nunca em argumentos, arquivos ou commits.
 - Configurar integrações opcionais apenas depois de confirmar que serão utilizadas.
+- Não criar R2, habilitar cobrança, mudar DNS ou configurar domínio personalizado.
 
-### 3. Aplicar D1 — somente após aprovação do destino
+### 4. Aplicar D1 — somente após aprovação do destino
 
 Primeiro revisar a lista e o conteúdo das migrations `0001` a `0004`, confirmar que o banco está vazio e que o ID é o esperado. Só então, em uma etapa separada e deliberada:
 
@@ -69,19 +81,19 @@ npx wrangler d1 migrations list clickbanker-db --remote
 
 A aplicação remota altera o banco. Não executar junto com outras ações e não importar dados durante a mesma etapa.
 
-### 4. Testes antes de publicar
+### 5. Testes antes de publicar
 
 - Build e validação do bundle Cloudflare.
 - Login, logout, sessão, bloqueio de origem e rate limit.
 - Criar, editar, salvar e publicar artigo de teste; verificar que rascunhos não aparecem publicamente.
-- Gerar artigo via Workers AI e conferir falha/timeout do modelo.
+- Gerar artigo via Workers AI e conferir falha/timeout do modelo e limites de uso.
 - CRUD de produtos, landing pages, redirects e configurações.
+- URLs externas e arquivos estáticos de mídia; confirmar que nenhuma rota depende de R2.
+- Backup e restauração D1 em recursos descartáveis, sem prometer restauração de mídia.
 - Newsletter e Cron com destinatários de teste e limites de envio.
-- Upload e leitura de mídia, apenas depois de R2 estar provisionado.
-- Backup, prévia e restauração em recursos descartáveis antes de usar dados reais.
 - Importação legada com prévia, contagens e amostras; manter a origem intacta até concluir a reconciliação.
 
-### 5. Publicação
+### 6. Publicação
 
 Publicar somente quando todos os itens acima estiverem aprovados, nenhum placeholder permanecer e a configuração do Worker corresponder aos recursos provisionados. Após o deploy, validar as rotas públicas e administrativas antes de alterar DNS ou encerrar a hospedagem anterior.
 
