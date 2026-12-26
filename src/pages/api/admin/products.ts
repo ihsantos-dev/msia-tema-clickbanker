@@ -96,6 +96,17 @@ export const PUT: APIRoute = async ({ request, locals }) => {
           error: 'Produto inválido: confira slug, nome, hoplink HTTPS e duplicidades.',
         }, 400);
       }
+      if (product.category !== undefined && (typeof product.category !== 'string' || product.category.length > 120)) return json({ error: 'Categoria do produto inválida.' }, 400);
+      if (product.price !== undefined && (typeof product.price !== 'string' || product.price.length > 80)) return json({ error: 'Preço do produto inválido.' }, 400);
+      if (product.blurb !== undefined && (typeof product.blurb !== 'string' || product.blurb.length > 1000)) return json({ error: 'Resumo do produto muito longo.' }, 400);
+      if (product.description !== undefined && (typeof product.description !== 'string' || product.description.length > 20000)) return json({ error: 'Descrição do produto muito longa.' }, 400);
+      if (product.image !== undefined && (typeof product.image !== 'string' || product.image.length > 2048)) return json({ error: 'Imagem do produto inválida.' }, 400);
+      if (product.active !== undefined && typeof product.active !== 'boolean') return json({ error: 'Status do produto inválido.' }, 400);
+      if (product.pros !== undefined && (!Array.isArray(product.pros) || product.pros.length > 30 || product.pros.some(v => typeof v !== 'string' || v.length > 500))) return json({ error: 'Lista de vantagens inválida.' }, 400);
+      if (product.cons !== undefined && (!Array.isArray(product.cons) || product.cons.length > 30 || product.cons.some(v => typeof v !== 'string' || v.length > 500))) return json({ error: 'Lista de desvantagens inválida.' }, 400);
+      if (product.commission !== undefined && (typeof product.commission !== 'number' || !Number.isFinite(product.commission) || product.commission < 0 || product.commission > 100)) return json({ error: 'Comissão inválida.' }, 400);
+      if (product.gravity !== undefined && (typeof product.gravity !== 'number' || !Number.isFinite(product.gravity) || product.gravity < 0 || product.gravity > 1000)) return json({ error: 'Gravity inválido.' }, 400);
+      if (product.reviewCount !== undefined && (!Number.isInteger(product.reviewCount) || product.reviewCount < 0 || product.reviewCount > 100000000)) return json({ error: 'Quantidade de avaliações inválida.' }, 400);
       seen.add(product.slug);
     }
 
