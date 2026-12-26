@@ -191,3 +191,45 @@ A senha e a chave de assinatura são independentes: `ADMIN_PASSWORD` autentica o
 - Os arquivos `src/data/products.json` e `src/data/landingPages.json` foram esvaziados no commit de 25/12/2026 para remover produtos e landing pages demonstrativos não verificados. Isso não comprova que o ambiente Vercel/produção esteja vazio; não substituir dados operacionais reais por esses arquivos.
 - Os arquivos versionados `subscribers.json` e `emailsSent.json` estão vazios no branch de migração. Como a versão anterior também podia armazenar registros via GitHub Contents API, o estado real de leads e envios precisa ser conferido na origem antes do corte. Dados pessoais não serão importados automaticamente sem revisão específica.
 - Antes do corte, gerar inventário e export seguro dos dados existentes na origem: produtos, landing pages, posts, categorias/autores, configurações, redirects e ativos de mídia. Para leads e histórico de e-mails, definir separadamente se devem ser migrados e como proteger/descartar cópias antigas. Conferir contagens e amostras após importar para D1/R2; manter a origem intacta até a validação final.
+
+
+## Especificação do backup integral (próxima etapa de implementação)
+
+O backup editorial v2 existente não deve ser chamado de backup integral. A próxima versão operacional será separada e identificada como **backup integral v1**, para não quebrar a compatibilidade do ZIP editorial atual.
+
+### Conteúdo que deverá ser preservado
+
+- **D1 — conteúdo e operação:** `products`, `landing_pages`, `clicks`, `subscribers`, `email_sequence_sends`, `app_settings`, `redirects`, `blog_posts` e `affiliate_products`.
+- **R2 — mídia:** todos os objetos pertencentes às pastas permitidas `blog/`, `images/`, `products/`, `avatars/` e `site/`, não apenas imagens referenciadas por artigos. O inventário deve percorrer todas as páginas do cursor R2 e registrar chave, tamanho, MIME, ETag e metadados HTTP.
+- **Manifesto:** versão do formato, data UTC, versão das migrações, contagens por tabela e por pasta, tamanho total, lista de objetos e hashes SHA-256 dos arquivos incluídos. A restauração deve verificar hashes antes de gravar.
+
+### O que nunca deve entrar no arquivo
+
+- Secrets e variáveis de ambiente: `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, `CRON_SECRET`, `BREVO_API_KEY`, credenciais Google, Amazon e quaisquer tokens.
+- Cookies, sessões, hashes de IP, rate limits e tentativas de login (`subscribe_rate_limits` e `admin_login_attempts`).
+- Arquivos de configuração local, logs do Worker ou credenciais de provedores.
+- Valores secretos eventualmente encontrados em configurações legadas. `app_settings` deve ser exportada por allowlist de chaves funcionais e passar por sanitização recursiva de campos com nomes como `password`, `secret`, `token`, `apiKey`, `privateKey` e equivalentes. Se uma configuração não puder ser sanitizada com segurança, ela deve ser omitida e registrada no relatório, nunca exportada integralmente por padrão.
+
+### Proteção dos dados pessoais
+
+A tabela `subscribers` contém e-mails e outros dados de contato. O backup integral será uma operação administrativa autenticada, com `Cache-Control: no-store`, sem links públicos ou cópias no GitHub. A interface deverá avisar que o arquivo contém dados pessoais e exigir confirmação explícita antes de exportar. A cópia baixada deverá ser armazenada pelo administrador em local privado e protegida; não enviar esse arquivo pelo chat.
+
+### Restauração segura
+
+1. A restauração começa em **prévia**, sem escrever no D1 ou R2. Mostra versão, contagens, registros novos/existentes, conflitos, objetos ausentes e tamanho estimado.
+2. O modo padrão é **não sobrescrever**. Registros existentes são preservados; qualquer opção de substituir dados precisa ser escolhida explicitamente e exibida por tabela.
+3. Antes da aplicação, validar versão, esquema, nomes de tabela, colunas permitidas, tipos, limites, slugs, chaves R2, MIME, tamanhos e todos os hashes. Rejeitar entradas extras, caminhos com `..`, barras invertidas, nomes de arquivo não permitidos e arquivos executáveis.
+4. Aplicar dados em ordem compatível com as chaves estrangeiras: produtos antes de landing pages; inscritos antes do histórico de envios. Usar batches D1 limitados e operações idempotentes. Não apagar tabelas inteiras como atalho de restauração.
+5. Restaurar mídia para R2 apenas depois da validação integral; manter relatório de cada objeto e de cada linha D1 criada, ignorada ou atualizada.
+6. Se ocorrer falha parcial, interromper e mostrar exatamente o que foi aplicado. Não alegar rollback global: D1 e R2 não compartilham uma transação distribuída. A restauração deve ser retomável e produzir relatório de reconciliação.
+7. Nunca restaurar Secrets, rate limits, sessões ou tentativas de login. As credenciais do ambiente de destino são configuradas separadamente no Cloudflare.
+
+### Consistência e limites
+
+- Antes de exportar, pausar operações administrativas de escrita e o Cron, ou implementar um bloqueio de manutenção compartilhado por todas as rotas mutáveis. Sem isso, consultas sequenciais a D1 e paginação R2 podem capturar momentos diferentes.
+- A exportação deve ser limitada por número de linhas, quantidade de objetos, tamanho total e tempo de execução; se exceder os limites, falhar explicitamente e orientar exportação em lotes, sem gerar um ZIP truncado.
+- Não manter todo o conteúdo de D1/R2 em memória nem prometer arquivos arbitrariamente grandes. Avaliar exportação por partes e checksum por parte; o formato e os limites precisam ser testados no runtime Workers real.
+- O backup editorial v2 continuará separado e compatível. O novo backup integral não deverá alterar seu contrato nem reutilizar o manifesto v2.
+- O teste de restauração deverá ocorrer primeiro em D1/R2 descartáveis, com contagem antes/depois e verificação de hashes. Só depois será permitido usar o fluxo em dados reais.
+
+**Estado:** esta seção define escopo e critérios de aceitação; ainda não implementa nem disponibiliza backup integral ou restauração. O endpoint atual continua sendo apenas editorial v2. Nenhuma tabela, mídia ou dado real foi exportado, restaurado ou alterado por esta documentação.
