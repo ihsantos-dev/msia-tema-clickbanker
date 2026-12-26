@@ -21,32 +21,22 @@ export default function PostEditor({ filePath }: PostEditorProps) {
     const [allProducts, setAllProducts] = useState<any[]>([]);
     const [fileSha, setFileSha] = useState('');
     const [isPreview, setIsPreview] = useState(false);
-    const [pendingUploads, setPendingUploads] = useState<Record<string, File>>({});
     const [QuillEditor, setQuillEditor] = useState<any>(null);
     const quillRef = React.useRef<any>(null);
 
-    const insertImageInEditor = (file: File) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-            const dataUrl = reader.result as string;
-            const editor = quillRef.current?.getEditor?.();
-            if (!editor) return;
-            const range = editor.getSelection(true);
-            editor.insertEmbed(range?.index ?? editor.getLength(), 'image', dataUrl, 'user');
-            editor.setSelection((range?.index ?? 0) + 1, 0);
-        };
-        reader.readAsDataURL(file);
-    };
-
     const handleImageButton = () => {
-        const input = document.createElement('input');
-        input.type = 'file';
-        input.accept = 'image/*';
-        input.onchange = () => {
-            const f = input.files?.[0];
-            if (f) insertImageInEditor(f);
-        };
-        input.click();
+        const url = window.prompt('Cole a URL HTTPS da imagem ou o caminho de um arquivo em /public:');
+        if (!url) return;
+        const value = url.trim();
+        if (!(value.startsWith('https://') || value.startsWith('/'))) {
+            triggerToast('Use uma URL HTTPS ou um caminho iniciado por / para um arquivo em public.', 'error');
+            return;
+        }
+        const editor = quillRef.current?.getEditor?.();
+        if (!editor) return;
+        const range = editor.getSelection(true);
+        editor.insertEmbed(range?.index ?? editor.getLength(), 'image', value, 'user');
+        editor.setSelection((range?.index ?? 0) + 1, 0);
     };
 
     // ===== Inserção de shortcodes no editor =====
@@ -226,41 +216,16 @@ export default function PostEditor({ filePath }: PostEditorProps) {
         setPost(p => ({ ...p, title: val, slug: isEditing ? p.slug : slugify(val) }));
     };
 
-    const uploadImage = async (file: File): Promise<string> => {
-        const form = new FormData();
-        form.append('file', file);
-        const response = await fetch('/api/admin/media/upload', { method: 'POST', body: form });
-        const result = await response.json();
-        if (!response.ok || !result.url) throw new Error(result.error || 'Falha ao enviar imagem para R2.');
-        return result.url;
-    };
-
-    const extractAndUploadInlineImages = async (html: string) => {
-        const imgRegex = /<img[^>]+src="data:image\/([^;]+);base64,([^"]+)"[^>]*>/g;
-        let modifiedHtml = html;
-        const matches = [...html.matchAll(imgRegex)];
-        for (const match of matches) {
-            const mime = `image/${match[1]}`;
-            const binary = atob(match[2]);
-            const bytes = new Uint8Array(binary.length);
-            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-            const file = new File([bytes], `inline-image.${match[1] === 'jpeg' ? 'jpg' : match[1]}`, { type: mime });
-            const url = await uploadImage(file);
-            modifiedHtml = modifiedHtml.replace(match[0], match[0].replace(`data:image/${match[1]};base64,${match[2]}`, url));
-        }
-        return modifiedHtml;
-    };
-
     const handleSave = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
         if (!post.title || !post.slug) { setError('Título e Slug (URL) são obrigatórios.'); return; }
         setSaving(true); setError('');
         triggerToast('Processando e salvando artigo...', 'progress', 20);
         try {
-            let finalHeroImage = post.heroImage;
-            if (pendingUploads['heroImage']) finalHeroImage = await uploadImage(pendingUploads['heroImage']);
-            const cleanedContent = post.content.replace(/&nbsp;/g, ' ').replace(/\u00A0/g, ' ');
-            const finalHtmlContent = await extractAndUploadInlineImages(cleanedContent);
+            const finalHeroImage = post.heroImage.trim();
+            if (finalHeroImage && !(finalHeroImage.startsWith('https://') || finalHeroImage.startsWith('/'))) throw new Error('A imagem de capa deve usar URL HTTPS ou caminho iniciado por /.');
+            const finalHtmlContent = post.content.replace(/&nbsp;/g, ' ').replace(/\u00A0/g, ' ');
+            if (/src=["']data:image\//i.test(finalHtmlContent)) throw new Error('O artigo contém imagem em base64. Remova-a e reinsira usando URL HTTPS ou um arquivo em /public.');
             let finalPubDate = post.pubDate;
             if (originalPubDateISO && originalPubDateISO.split('T')[0] === post.pubDate) finalPubDate = originalPubDateISO;
             else if (/^\d{4}-\d{2}-\d{2}$/.test(post.pubDate)) finalPubDate = `${post.pubDate}T${new Date().toISOString().slice(11, 19)}.000Z`;
@@ -277,7 +242,6 @@ export default function PostEditor({ filePath }: PostEditorProps) {
             const response = await fetch(endpoint, { method: isEditing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(article) });
             const result = await response.json();
             if (!response.ok) throw new Error(result.error || 'Não foi possível salvar o artigo no D1.');
-            setPendingUploads({});
             setPost(p => ({ ...p, heroImage: finalHeroImage }));
             triggerToast('Artigo salvo no banco de dados!', 'success', 100);
             if (!isEditing) setTimeout(() => { window.location.href = '/admin/posts'; }, 1000);
@@ -623,24 +587,9 @@ export default function PostEditor({ filePath }: PostEditorProps) {
                     {/* Hero Image */}
                     <div className="bg-white p-5 rounded-2xl border border-border shadow-sm">
                         <h3 className="font-bold text-ink-muted text-sm border-b border-elev pb-3 mb-4">Imagem de Capa</h3>
-                        <label className="group relative border-2 border-dashed border-border hover:border-primary bg-elev hover:bg-primary-soft rounded-xl flex flex-col items-center justify-center cursor-pointer transition-all text-center overflow-hidden" style={{ minHeight: '120px' }}>
-                            <input type="file" accept="image/*" className="hidden" onChange={e => handleFileSelect(e, 'heroImage')} />
-                            {post.heroImage ? (
-                                <>
-                                    <img src={post.heroImage} alt="Capa" className="absolute inset-0 w-full h-full object-cover group-hover:opacity-60 transition-opacity" />
-                                    <div className="absolute inset-0 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-white/20">
-                                        <ImageIcon className="w-8 h-8 text-ink" />
-                                        <span className="text-xs font-bold text-ink mt-1">Trocar imagem</span>
-                                    </div>
-                                </>
-                            ) : (
-                                <div className="py-6 flex flex-col items-center text-ink-faint group-hover:text-primary transition-colors">
-                                    <ImageIcon className="w-8 h-8 mb-2" />
-                                    <span className="text-xs font-bold">Enviar imagem de capa</span>
-                                </div>
-                            )}
-                        </label>
-                        {pendingUploads['heroImage'] && <span className="text-[10px] text-primary font-bold block mt-2">Upload pendente — será enviado ao salvar</span>}
+                        {post.heroImage && <img src={post.heroImage} alt="Prévia da capa" className="w-full max-h-40 object-cover rounded-lg mb-3" />}
+                        <input type="text" value={post.heroImage} onChange={e => setPost(current => ({ ...current, heroImage: e.target.value }))} placeholder="https://... ou /images/capa.webp" className="w-full bg-white border border-border rounded-lg px-3 py-2 text-sm" />
+                        <p className="text-[10px] text-ink-faint mt-2">Use URL HTTPS ou arquivo colocado em /public. Upload direto está desativado sem R2.</p>
                     </div>
 
                     {/* Afiliado — Produtos */}
