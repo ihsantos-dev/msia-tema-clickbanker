@@ -31,9 +31,16 @@ function safeHref(value: string): string {
 
 function safeImageSrc(value: string): string {
   const candidate = value.trim();
-  if (!candidate.startsWith('/media/') || candidate.startsWith('//') ||
-      candidate.includes('\\') || candidate.split('/').some(part => part === '..')) return '';
-  return candidate;
+  if (!candidate || /[\\u0000-\\u0020\\\\]/.test(candidate) || candidate.startsWith('//')) return '';
+  if (candidate.startsWith('/')) {
+    if (candidate.startsWith('/media/') || candidate.split(/[?#]/, 1)[0].split('/').some(part => part === '..')) return '';
+    return candidate;
+  }
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return '';
+    return candidate;
+  } catch { return ''; }
 }
 
 /**
