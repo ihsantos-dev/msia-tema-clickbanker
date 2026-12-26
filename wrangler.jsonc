@@ -27,7 +27,7 @@
     {
       "binding": "DB",
       "database_name": "clickbanker-db",
-      "database_id": "REPLACE_WITH_REAL_D1_DATABASE_ID",
+      "database_id": "49dfbd55-83d5-4e9c-b855-5369f89fb0cb",
       "migrations_dir": "migrations"
     }
   ],
