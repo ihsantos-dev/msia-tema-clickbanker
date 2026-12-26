@@ -101,6 +101,10 @@ export const GET: APIRoute = async ({ request, locals }) => {
       statement: D1BoundStatement;
     }>;
 
+    if (!eligibleSequences.length) {
+      return json({ processed: 0, sent: 0, failed: 0, reason: 'no_eligible_sequences' });
+    }
+
     // Executa as consultas de elegibilidade em um único subrequest D1 batch,
     // importante para manter o limite de subrequests do Workers Free.
     const candidateResults = await db.batch(eligibleSequences.map(item => item.statement));
