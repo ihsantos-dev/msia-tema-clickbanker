@@ -22,6 +22,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         const env = (locals as any).runtime?.env ?? {};
         if (!env.ADMIN_PASSWORD || !env.ADMIN_SESSION_SECRET || new TextEncoder().encode(env.ADMIN_SESSION_SECRET).byteLength < 32 || !env.DB) return json({ error: 'Login indisponível: configure ADMIN_PASSWORD, ADMIN_SESSION_SECRET e D1.' }, 503);
 
+        const declaredLength = Number(request.headers.get('content-length') || 0);
+        if (Number.isFinite(declaredLength) && declaredLength > 2048) return json({ error: 'Requisição muito grande.' }, 413);
         const raw = await request.text();
         if (new TextEncoder().encode(raw).byteLength > 2048) return json({ error: 'Requisição muito grande.' }, 413);
         const payload = JSON.parse(raw);
