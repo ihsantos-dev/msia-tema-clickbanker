@@ -145,6 +145,12 @@ export const PUT: APIRoute = async ({ request, locals }) => {
         new Set(list.map((lp: any) => lp.slug)).size !== list.length) {
       return json({ error: 'Lista de landing pages inválida.' }, 400);
     }
+    if (list.length === 0) {
+      const existing = await env.DB.prepare('SELECT slug FROM landing_pages LIMIT 1').all();
+      if ((existing.results ?? []).length > 0) {
+        return json({ error: 'A lista vazia não pode apagar todas as landing pages. Remova as páginas individualmente pelo painel.' }, 409);
+      }
+    }
     const available = await env.DB.prepare('SELECT slug FROM products WHERE active=1').all();
     const productSlugs = new Set((available.results ?? []).map((p: any) => p.slug));
     if (list.some((lp: any) => !productSlugs.has(lp.productSlug))) {
