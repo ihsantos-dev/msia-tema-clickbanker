@@ -57,7 +57,10 @@ function validProduct(value: any): value is Product {
   }
   if (value.extraLinks !== undefined && (!Array.isArray(value.extraLinks) || value.extraLinks.length > 20 ||
       !value.extraLinks.every((x: any) => x && typeof x.label === 'string' && x.label.length <= 100 &&
-        typeof x.url === 'string' && /^https:\/\//i.test(x.url)))) return false;
+        typeof x.url === 'string' && (() => {
+          try { const u = new URL(x.url); return u.protocol === 'https:' && !!u.hostname && !u.username && !u.password; }
+          catch { return false; }
+        })()))) return false;
   return true;
 }
 export const GET: APIRoute = async ({ request, locals }) => {
