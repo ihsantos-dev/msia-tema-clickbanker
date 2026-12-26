@@ -125,7 +125,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
       total_size: totalSize + postItems.reduce((sum, item) => sum + item.size, 0),
       applied: true,
     });
-  } catch (error: any) {
-    return json({ error: error?.message || 'Não foi possível processar o backup ZIP.' }, 400);
+  } catch {
+    return json({ error: 'Não foi possível processar o backup ZIP. Verifique o arquivo e tente novamente.' }, 400);
   }
 };
