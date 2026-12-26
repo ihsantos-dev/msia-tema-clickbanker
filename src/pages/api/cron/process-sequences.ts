@@ -95,12 +95,12 @@ export const GET: APIRoute = async ({ request, locals }) => {
         ).bind(sub.id, sequenceKey).run();
         let claimed = Number((claim as any)?.meta?.changes || 0) > 0;
 
-        // Uma tentativa interrompida ou falha recuperável pode ser retomada após
-        // 15 minutos. A chave determinística da Brevo protege contra duplicatas
-        // quando o provedor já aceitou o envio, mas a confirmação se perdeu.
+        // Uma reserva ainda marcada como processing ou uma rejeição definitiva pode
+        // ser retomada após 15 minutos. Falhas de entrega ambíguas não são repetidas
+        // automaticamente: a confirmação do provedor precisa ser reconciliada.
         if (!claimed) {
           const retry = await db.prepare(
-            "UPDATE email_sequence_sends SET sent_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), error_message='processing' WHERE subscriber_id=? AND sequence_key=? AND success=0 AND sent_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now','-15 minutes')"
+            "UPDATE email_sequence_sends SET sent_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), error_message='processing' WHERE subscriber_id=? AND sequence_key=? AND success=0 AND (error_message IS NULL OR error_message NOT LIKE 'delivery_unknown:%') AND sent_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now','-15 minutes')"
           ).bind(sub.id, sequenceKey).run();
           claimed = Number((retry as any)?.meta?.changes || 0) > 0;
         }
