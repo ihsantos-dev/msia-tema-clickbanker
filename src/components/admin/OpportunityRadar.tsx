@@ -23,7 +23,7 @@ export default function OpportunityRadar(){
    <label className="block text-sm font-medium text-ink">Contexto (opcional)
     <textarea value={context} onChange={e=>setContext(e.target.value)} maxLength={700} rows={2} placeholder="Público, faixa de preço, tipo de produto ou abordagem editorial..." className="mt-1 w-full rounded-lg border border-border bg-white px-3 py-2.5 text-sm"/>
    </label>
-   <button disabled={loading||niche.trim().length<3} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><{loading?'span':'span'}>{loading?<RefreshCw className="w-4 h-4 animate-spin"/>:<Lightbulb className="w-4 h-4"/>}</span>{loading?'Gerando ideias...':'Gerar 5 oportunidades'}</button>
+   <button disabled={loading||niche.trim().length<3} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><span>{loading?<RefreshCw className="w-4 h-4 animate-spin"/>:<Lightbulb className="w-4 h-4"/>}</span>{loading?'Gerando ideias...':'Gerar 5 oportunidades'}</button>
    <p className="text-xs text-ink-faint">Usa o Workers AI já configurado. As sugestões são salvas como novas oportunidades e não criam artigos automaticamente.</p>
   </form>
   {error&&<div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
