@@ -30,8 +30,8 @@ export default function ImageInput({
   compact = false,
 }: Props) {
   const isUrl = /^https?:\/\//i.test(value);
-  const [tab, setTab] = useState<'upload' | 'url'>(isUrl ? 'url' : 'upload');
-  const [uploading, setUploading] = useState(false);
+  const [tab, setTab] = useState<'upload' | 'url'>('url');
+  const uploading = false;
   const [error, setError] = useState('');
   const [localPreview, setLocalPreview] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -98,61 +98,8 @@ export default function ImageInput({
 
   return (
     <div className="space-y-2">
-      {/* Tabs */}
-      <div className="flex items-center justify-between">
-        <div className="inline-flex p-1 bg-elev rounded-lg">
-          <button
-            type="button"
-            onClick={() => setTab('upload')}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all flex items-center gap-1.5 ${tab === 'upload' ? 'bg-white text-primary shadow-sm border border-border' : 'text-ink-muted hover:text-ink-muted'}`}
-          >
-            <Upload className="w-3 h-3" /> Upload
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('url')}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all flex items-center gap-1.5 ${tab === 'url' ? 'bg-white text-primary shadow-sm border border-border' : 'text-ink-muted hover:text-ink-muted'}`}
-          >
-            <Link2 className="w-3 h-3" /> URL
-          </button>
-        </div>
-        {!compact && (
-          <span className="text-[10px] text-ink-faint font-mono">
-            {recommendedSize} · JPG/PNG/WebP · max 500KB
-          </span>
-        )}
-      </div>
-
-      {/* Tab content */}
-      {tab === 'upload' ? (
-        <div
-          onDrop={handleDrop}
-          onDragOver={(e) => e.preventDefault()}
-          className="block border-2 border-dashed border-rule hover:border-primary bg-elev hover:bg-primary-soft/30 rounded-lg p-4 cursor-pointer transition-colors text-center"
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/jpeg,image/jpg,image/png,image/webp"
-            onChange={handleFileInput}
-            className="hidden"
-          />
-          {uploading ? (
-            <div className="flex items-center justify-center gap-2 py-2 text-primary">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span className="text-xs font-medium">Enviando...</span>
-            </div>
-          ) : (
-            <>
-              <Upload className="w-5 h-5 text-ink-faint mx-auto mb-1.5" />
-              <p className="text-xs font-medium text-ink-muted">
-                Clique ou arraste imagem
-              </p>
-            </>
-          )}
-        </div>
-      ) : (
+      <div className="space-y-2">
+        <label className="block text-[11px] font-bold text-ink-muted">URL da imagem</label>
         <input
           type="url"
           value={value}
@@ -160,7 +107,10 @@ export default function ImageInput({
           className="w-full bg-white border border-border rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:border-primary"
           placeholder="https://exemplo.com/imagem.jpg"
         />
-      )}
+        <p className="text-[10px] text-ink-faint leading-relaxed">
+          Upload local está desativado no modo sem R2. Informe uma URL HTTPS ou use uma imagem estática publicada em /public.
+        </p>
+      </div>
 
       {/* Error */}
       {error && (
