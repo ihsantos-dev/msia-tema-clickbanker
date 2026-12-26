@@ -20,8 +20,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install dependencies
+      - name: Install dependencies and reconcile npm lockfile
         run: npm install --no-audit --no-fund --legacy-peer-deps
+      - name: Upload regenerated npm lockfile for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: clickbanker-npm-lockfile
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 3
       - name: Build Astro
         run: npm run build
       - name: Exclude Worker bundle from static assets
