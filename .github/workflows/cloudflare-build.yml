@@ -1,14 +1,16 @@
-name: Validate Cloudflare build
+name: Validate Astro 7 and Cloudflare CLI
 
 on:
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - feat/cloudflare-workers-ai-content
   push:
     branches:
-      - feat/cloudflare-workers-ai-content
+      - chore/astro7-cloudflare-cf-migration
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -19,28 +21,39 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.19.0
           cache: npm
+      - name: Regenerate npm lockfile from declared dependencies
+        run: npm install --package-lock-only --ignore-scripts --no-fund --legacy-peer-deps
       - name: Install dependencies from lockfile
         run: npm ci --no-audit --no-fund --legacy-peer-deps
+      - name: Generate Cloudflare binding types
+        run: npx --no-install cf workers types
       - name: Report dependency vulnerabilities
         run: |
           npm audit --json > npm-audit-all.json || true
           npm audit --omit=dev --json > npm-audit-production.json || true
           node -e "for (const file of ['npm-audit-all.json','npm-audit-production.json']) { const report = require('./' + file); console.log(file, JSON.stringify(report.metadata || {})); for (const [name, item] of Object.entries(report.vulnerabilities || {})) console.log(name, JSON.stringify({severity:item.severity,direct:item.isDirect,range:item.range,via:item.via,fixAvailable:item.fixAvailable})); }"
-      - name: Apply D1 migrations locally
-        run: npx --no-install wrangler d1 migrations apply clickbanker-db --local --persist-to .wrangler/d1-test
-      - name: Smoke test D1 schema
+      - name: Apply D1 migrations to isolated local state
+        run: npx --no-install cf d1 migrations apply 49dfbd55-83d5-4e9c-b855-5369f89fb0cb --local --persist-to .cloudflare/d1-test
+      - name: Smoke test local D1 schema
         run: |
-          npx --no-install wrangler d1 execute clickbanker-db --local --persist-to .wrangler/d1-test --command "SELECT (SELECT COUNT(*) FROM products) AS products, (SELECT COUNT(*) FROM landing_pages) AS landing_pages, (SELECT COUNT(*) FROM subscribers) AS subscribers, (SELECT COUNT(*) FROM email_sequence_sends) AS email_sequence_sends, (SELECT COUNT(*) FROM app_settings) AS app_settings, (SELECT COUNT(*) FROM redirects) AS redirects, (SELECT COUNT(*) FROM blog_posts) AS blog_posts;"
-          npx --no-install wrangler d1 execute clickbanker-db --local --persist-to .wrangler/d1-test --command "PRAGMA foreign_key_check;"
+          npx --no-install cf d1 raw 49dfbd55-83d5-4e9c-b855-5369f89fb0cb --sql "SELECT (SELECT COUNT(*) FROM products) AS products, (SELECT COUNT(*) FROM landing_pages) AS landing_pages, (SELECT COUNT(*) FROM subscribers) AS subscribers, (SELECT COUNT(*) FROM email_sequence_sends) AS email_sequence_sends, (SELECT COUNT(*) FROM app_settings) AS app_settings, (SELECT COUNT(*) FROM redirects) AS redirects, (SELECT COUNT(*) FROM blog_posts) AS blog_posts;" --local --persist-to .cloudflare/d1-test
+          npx --no-install cf d1 raw 49dfbd55-83d5-4e9c-b855-5369f89fb0cb --sql "PRAGMA foreign_key_check;" --local --persist-to .cloudflare/d1-test
       - name: Test backup v4 D1-only round-trip with disposable D1 fixture
         run: node --experimental-strip-types scripts/test-backup-restore-roundtrip.mjs
       - name: Test HTML sanitizer in Cloudflare Workers runtime
         run: node scripts/test-html-sanitizer.mjs
-      - name: Build Astro
-        run: npm run build
-      - name: Exclude Worker bundle from static assets
-        run: printf '_worker.js\n' > dist/.assetsignore
-      - name: Validate Cloudflare Worker bundle
-        run: npx --no-install wrangler deploy --dry-run --outdir .wrangler/dry-run
+      - name: Build Cloudflare Worker without deploying
+        run: npx --no-install cf build
+      - name: Validate Build Output without uploading
+        run: npx --no-install cf deploy --dry-run --prebuilt
+      - name: Commit regenerated lockfile after successful validation
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "chore: refresh lockfile for Astro 7 and Cloudflare CLI"
+            git push origin HEAD:chore/astro7-cloudflare-cf-migration
+          fi
