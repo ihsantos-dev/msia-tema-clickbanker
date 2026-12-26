@@ -1,69 +1,55 @@
 # Migração para Cloudflare Workers
 
-Este repositório está sendo adaptado do Vercel para Cloudflare em etapas. A branch de migração não deve ser publicada até que todos os módulos, configurações, uploads e fluxos operacionais tenham sido migrados e testados.
+Este repositório está sendo adaptado do Vercel para Cloudflare em etapas. Esta branch é intermediária e não deve ser publicada até que os módulos restantes, configurações e fluxos operacionais tenham sido migrados e testados.
 
-## Arquitetura de destino
+## Arquitetura desta etapa
 
 - **Cloudflare Workers:** runtime SSR das páginas e APIs Astro.
-- **D1:** produtos, landing pages, cliques, leads, histórico de sequências, configurações operacionais, redirecionamentos e rate limits.
-- **R2:** imagens e arquivos enviados pelo painel.
-- **Secrets do Worker:** ADMIN_SECRET, BREVO_API_KEY, CRON_SECRET, credenciais OpenAI/Pexels, Google e chaves de afiliados. Nunca colocar esses valores em arquivos versionados.
-- **Cron Triggers:** execução das sequências de e-mail, com idempotência persistida em D1.
-- **GitHub:** código e conteúdo público versionado quando isso fizer sentido; nunca leads, histórico de envio ou segredos.
+- **D1:** catálogo de produtos, cliques, inscritos, histórico de sequências, configurações operacionais, redirecionamentos e rate limits.
+- **Imagens e arquivos públicos:** URLs HTTPS externas ou assets versionados em `/public`. Uploads no painel e armazenamento R2 não fazem parte da arquitetura atual.
+- **Secrets do Worker:** `ADMIN_SECRET`, `BREVO_API_KEY`, `CRON_SECRET` e demais credenciais somente no ambiente Cloudflare; nunca em arquivos versionados.
+- **Cron:** o endpoint de processamento exige `Authorization: Bearer CRON_SECRET`; o agendamento real ainda precisa ser configurado e validado.
+- **GitHub:** código e conteúdo público versionado quando fizer sentido; nunca leads, histórico de envio ou segredos.
 
 ## Recursos D1
 
-A migração SQL inicial está em `migrations/0001_initial.sql`. Ela cria as tabelas e índices básicos para catálogo de produtos e páginas de venda; eventos de clique; inscritos e estado de consentimento; histórico idempotente de envios; configurações operacionais; redirecionamentos; e limitação persistente de inscrições.
+A migration inicial está em `migrations/0001_initial.sql`. Ela cria tabelas para produtos, landing pages, cliques, inscritos, envios de sequência, configurações, redirecionamentos e rate limits.
 
-## Fluxos já conectados ao D1 nesta branch
+## Fluxos conectados ao D1 nesta branch
 
-- Catálogo administrativo de produtos: leitura e gravação em D1.
-- Redirecionamento afiliado `/go/{slug}`: consulta produtos e registra cliques em D1.
-- Métricas administrativas de cliques: leitura em D1.
-- Inscrição pública `/api/subscribe`: grava inscritos em D1, aplica limite por IP com hash e tenta sincronizar com Brevo quando o Secret está disponível.
-- Painel de leads: lê inscritos ativos do D1.
-- Processamento de sequências: lê inscritos e registra resultado por inscrito/sequência em D1; falhas podem ser reprocessadas e envios bem-sucedidos não são repetidos.
-- Estatísticas das sequências: agregadas a partir do histórico D1.
-- Envio de teste/individual e conexão Brevo: usam `BREVO_API_KEY` do ambiente do Worker, não uma chave enviada pelo navegador ou gravada no repositório.
+- Catálogo administrativo de produtos.
+- Redirecionamento afiliado `/go/{slug}` e registro de cliques.
+- Métricas administrativas de cliques.
+- Inscrição pública `/api/subscribe`, com rate limit persistente.
+- Painel de leads.
+- Configuração e processamento de sequências de e-mail.
+- Integração Brevo por Secret do Worker.
 
-Os dados de inscritos e histórico deixam de ser gravados por esses fluxos em `subscribers.json` e `emailsSent.json`. Não há importação automática de arquivos antigos para D1 nesta etapa: qualquer migração de dados existentes deve ser revisada antes de executada.
+Os dados antigos em arquivos JSON não são importados automaticamente, exceto pelos seeds/configurações de leitura inicial descritos no código. Qualquer migração de dados pessoais deve ser revisada e autorizada antes de execução.
 
-## Secrets e variáveis esperadas pelos fluxos de newsletter
+## Secrets e variáveis
 
-Configurar no ambiente Cloudflare antes de ativar as rotas:
-
-- `ADMIN_SECRET`: segredo usado para validar a sessão administrativa.
+- `ADMIN_SECRET`: validação da sessão administrativa e senha de acesso.
 - `BREVO_API_KEY`: Secret da API Brevo.
-- `CRON_SECRET`: Secret exigido no cabeçalho Bearer do endpoint de processamento.
-- `BREVO_LIST_ID`: opcional; se ausente, a rota usa o ID não secreto configurado em `pluginsConfig.json`.
-- `NEWSLETTER_SENDER_EMAIL` e `NEWSLETTER_SENDER_NAME`: opcionais; podem substituir os dados do remetente presentes em `siteConfig.json`.
+- `CRON_SECRET`: autenticação do endpoint de processamento.
+- `BREVO_LIST_ID`: opcional, identificador não secreto da lista.
+- `NEWSLETTER_SENDER_EMAIL` e `NEWSLETTER_SENDER_NAME`: remetente das sequências.
 
-A chave Brevo foi removida da interface de configurações para evitar que seja salva em `pluginsConfig.json`. O ID da lista não é uma credencial e pode permanecer na configuração pública.
+## Bloqueios antes de produção
 
-## Limitações ainda pendentes
-
-- O `database_id` do Wrangler é intencionalmente um placeholder e precisa ser substituído pelo ID real do D1 antes de qualquer deploy.
-- O arquivo `bun.lock` ainda precisa ser regenerado com Bun após a troca de dependências.
-- Não há workflow de CI no repositório e o build não foi executado neste ambiente.
-- As definições de sequências e alguns dados de remetente ainda são importados dos JSON versionados no build; a migração dessas configurações para D1 é uma etapa futura.
-- O agendamento Cron Trigger ainda precisa ser configurado na infraestrutura Cloudflare.
-- Outros módulos e plugins ainda contêm dependências de filesystem/Vercel e precisam ser migrados para D1/R2.
-- Nenhuma migração de dados pessoais legados foi executada.
-- Este PR não é deployável nem deve ser publicado.
-
-## Provisionamento (somente após concluir a migração)
-
-1. Criar o banco D1 `clickbanker-db` na conta Cloudflare.
-2. Criar o bucket R2 `clickbanker-uploads`.
-3. Preencher os identificadores reais no arquivo de configuração do Worker.
-4. Aplicar as migrações com `wrangler d1 migrations apply clickbanker-db --remote`.
-5. Configurar os Secrets e variáveis descritos acima.
-6. Configurar Cron Trigger e permissões de R2.
-7. Executar os testes de build, rotas públicas, autenticação, newsletter, tracking e painel antes de autorizar deploy.
+- Substituir o placeholder `database_id` em `wrangler.jsonc` pelo ID real somente após revisão do ambiente.
+- Regenerar e validar `bun.lock` com Bun; ele ainda contém `@astrojs/vercel` e não reflete as dependências atuais.
+- Reconciliar esta branch com a branch de fundação, que recebeu commits posteriores.
+- Revisar autenticação, rate limits, concorrência do Cron e integridade dos fluxos D1.
+- Validar migrations em D1 local descartável e executar testes funcionais.
+- Configurar Secrets, variáveis e agendamento somente após aprovação.
+- Migrar os módulos e plugins restantes que ainda dependem de filesystem/Vercel.
 
 ## Segurança e dados existentes
 
 - Não usar GitHub Contents API como banco para e-mails ou dados pessoais.
-- Não migrar automaticamente dados pessoais de arquivos versionados para produção sem revisão e autorização.
-- Não inserir tokens, service-account JSON ou chaves em `pluginsConfig.json`.
-- O deploy permanece bloqueado até concluir a migração dos módulos que usam filesystem.
+- Não migrar automaticamente dados pessoais versionados para produção.
+- Não inserir tokens, service-account JSON ou chaves em arquivos versionados.
+- Backups D1-only não incluem imagens externas nem assets versionados em `/public`; esses arquivos exigem cópia/versionamento separado.
+- Não provisionar R2 nem habilitar uploads.
+- Este PR não é deployável nem deve ser publicado.
