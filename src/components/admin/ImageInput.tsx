@@ -31,7 +31,7 @@ export default function ImageInput({
       <div className="space-y-2">
         <label className="block text-[11px] font-bold text-ink-muted">URL da imagem</label>
         <input
-          type="url"
+          type="text"
           value={value}
           onChange={e => { onChange(e.target.value); setError(''); }}
           className="w-full bg-white border border-border rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:border-primary"
