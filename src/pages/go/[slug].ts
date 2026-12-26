@@ -1,4 +1,3 @@
-import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { readData } from '../../lib/readData';
 import type { Product } from '../../lib/products';
@@ -20,7 +19,7 @@ export const GET: APIRoute = async ({ params, request, locals }) => {
     return new Response('Bad request: missing slug', { status: 400 });
   }
 
-  const env = cloudflareEnv;
+  const env = ((Astro.locals as any).cloudflareEnv ?? {});
   const db = env.DB as D1Database | undefined;
   let product: Product | null = null;
 
