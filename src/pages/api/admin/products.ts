@@ -1,3 +1,4 @@
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import seedProducts from '../../../data/products.json';
 import { isSafeImageSource } from '../../../lib/safeImageSource';
@@ -57,7 +58,7 @@ function json(data: unknown, status = 200) {
 }
 
 export const GET: APIRoute = async ({ locals }) => {
-  const db = (locals as any).runtime?.env?.DB as D1 | undefined;
+  const db = cloudflareEnv.DB as D1 | undefined;
   if (!db) return json({ error: 'Banco D1 indisponível.' }, 503);
 
   try {
@@ -99,7 +100,7 @@ export const GET: APIRoute = async ({ locals }) => {
 };
 
 export const PUT: APIRoute = async ({ request, locals }) => {
-  const db = (locals as any).runtime?.env?.DB as D1 | undefined;
+  const db = cloudflareEnv.DB as D1 | undefined;
   if (!db) return json({ error: 'Banco D1 indisponível.' }, 503);
 
   try {
