@@ -1,3 +1,4 @@
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import legacyProducts from '../../../data/affiliateProducts.json';
 import { validateSession } from '../../../lib/auth';
@@ -66,7 +67,7 @@ function validProduct(value: any): value is Product {
   return true;
 }
 export const GET: APIRoute = async ({ request, locals }) => {
-  const env = (locals as any).runtime?.env ?? {};
+  const env = cloudflareEnv;
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {
@@ -88,7 +89,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   } catch { return json({ error: 'Não foi possível carregar os produtos afiliados.' }, 500); }
 };
 export const PUT: APIRoute = async ({ request, locals }) => {
-  const env = (locals as any).runtime?.env ?? {};
+  const env = cloudflareEnv;
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {
