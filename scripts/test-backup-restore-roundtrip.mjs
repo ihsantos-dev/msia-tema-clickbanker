@@ -57,7 +57,7 @@ async function postImport(DB, zipBytes, mode = 'preview', conflict = 'skip') {
   form.set('mode', mode);
   form.set('conflict', conflict);
   const request = new Request('https://test.local/api/admin/import', { method: 'POST', body: form });
-  return importBackup({ locals: { runtime: { env: envFor(DB) } }, request });
+  return importBackup({ locals: { cloudflareEnv: envFor(DB) }, request });
 }
 
 const sourceDb = await createDb();
@@ -84,7 +84,7 @@ sourceDb.prepare('INSERT INTO blog_posts(slug,title,pub_date,draft,content_html)
   .bind('artigo-teste', 'Artigo de teste', '2026-12-26T00:00:00.000Z', 1, '<p>Rascunho</p>').run();
 
 const exportResponse = await exportBackup({
-  locals: { runtime: { env: envFor(sourceDb) } },
+  locals: { cloudflareEnv: envFor(sourceDb) },
   url: new URL('https://test.local/api/admin/export'),
 });
 assert.equal(exportResponse.status, 200, 'export must return HTTP 200');
