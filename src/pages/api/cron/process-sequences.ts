@@ -63,6 +63,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
         const delayDays = Number(sequence.delayDays);
         if (!Number.isFinite(delayDays) || daysSince < delayDays) continue;
 
+        if (processed >= MAX_SENDS_PER_RUN) break outer;
+
         // Reserva atômica por assinante/sequência para impedir que execuções
         // concorrentes do Cron enviem o mesmo e-mail ao mesmo tempo.
         const sequenceKey = String(index);
@@ -93,7 +95,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
           "UPDATE email_sequence_sends SET sent_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'), success=?, provider_message_id=?, error_message=? WHERE subscriber_id=? AND sequence_key=?"
         ).bind(
           result.success ? 1 : 0,
-          (result as any).messageId || null,
+          null,
           result.success ? null : result.message,
           sub.id,
           sequenceKey,
