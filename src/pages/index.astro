@@ -1,12 +1,11 @@
 ---
-import { env as cloudflareEnv } from 'cloudflare:workers';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { getCollection } from 'astro:content';
 import { readData } from '../lib/readData';
 import { colorForCategory, CATEGORY_ORDER } from '../lib/categoryColors';
 
 const siteConfig = readData('siteConfig.json');
-const runtimeEnv = cloudflareEnv;
+const runtimeEnv = ((Astro.locals as any).cloudflareEnv ?? {});
 let homeData: any = readData('home.json', {});
 if (runtimeEnv.DB) {
   try {
