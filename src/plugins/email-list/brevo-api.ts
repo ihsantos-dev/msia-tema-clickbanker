@@ -54,7 +54,7 @@ export async function sendTransactionalEmail(
     htmlContent: string,
     senderEmail: string,
     senderName: string
-): Promise<{ success: boolean; message: string }> {
+): Promise<{ success: boolean; message: string; messageId?: string }> {
     const body = {
         sender: { email: senderEmail, name: senderName },
         to: [{ email: to }],
