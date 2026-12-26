@@ -1,3 +1,4 @@
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { sendTransactionalEmail } from '../../../plugins/email-list/brevo-api';
 import siteConfigFallback from '../../../data/siteConfig.json';
@@ -43,7 +44,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
     status,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
-  const env = (locals as any).runtime?.env ?? {};
+  const env = cloudflareEnv;
   const cronSecret = env.CRON_SECRET;
   if (!cronSecret || request.headers.get('authorization') !== `Bearer ${cronSecret}`) {
     return json({ success: false, message: 'Não autorizado.' }, 401);
