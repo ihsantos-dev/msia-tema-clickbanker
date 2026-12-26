@@ -73,6 +73,16 @@ async function sha256(bytes: ArrayBuffer | Uint8Array) {
 function isRecord(value: unknown): value is Record<string, any> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
+function redactSecrets(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactSecrets);
+  if (!isRecord(value)) return value;
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (/(?:api.?key|secret|token|password|authorization|credential|private.?key|access.?key)/i.test(key)) continue;
+    result[key] = redactSecrets(item);
+  }
+  return result;
+}
 function validateDatabase(database: unknown): { ok: boolean; error?: string; rows?: Record<string, any[]>; bytes?: number } {
   if (!isRecord(database)) return { ok: false, error: 'O backup não contém uma seção D1 válida.' };
   const names = Object.keys(database);
@@ -89,15 +99,19 @@ function validateDatabase(database: unknown): { ok: boolean; error?: string; row
     const spec = TABLES[table] as { columns: readonly string[]; key: readonly string[] };
     for (const row of value) {
       if (!isRecord(row) || Object.keys(row).some(key => !spec.columns.includes(key)) ||
+          spec.columns.some(key => !(key in row)) ||
+          Object.values(row).some(value => !(value === null || typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)))) ||
           spec.key.some(key => row[key] === undefined || row[key] === null)) {
         return { ok: false, error: `A tabela ${table} contém um registro inválido.` };
       }
       if (table === 'app_settings') {
         try {
           const parsed = JSON.parse(String(row.setting_json));
-          if (!isRecord(parsed) && !Array.isArray(parsed) && parsed !== null && typeof parsed !== 'string' && typeof parsed !== 'number' && typeof parsed !== 'boolean') {
-            return { ok: false, error: 'Uma configuração do backup é inválida.' };
+          const sanitized = JSON.stringify(redactSecrets(parsed));
+          if (/(?:-----BEGIN (?:RSA |EC )?PRIVATE KEY-----|Bearer\\s+[A-Za-z0-9._-]{12,}|sk-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16})/i.test(sanitized)) {
+            return { ok: false, error: 'Uma configuração contém um valor com aparência de credencial; ela foi rejeitada.' };
           }
+          row.setting_json = sanitized;
         } catch { return { ok: false, error: 'Uma configuração do backup contém JSON inválido.' }; }
       }
     }
