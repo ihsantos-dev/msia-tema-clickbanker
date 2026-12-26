@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { unlinkSync, writeFileSync } from 'node:fs';
 
-// Use an isolated config so this harness does not depend on production D1/R2/assets placeholders.
+// Use an isolated config so this harness does not depend on production database or asset bindings.
 const configPath = 'wrangler.sanitizer-test.jsonc';
 writeFileSync(configPath, JSON.stringify({
   name: 'clickbanker-sanitizer-test',
