@@ -36,7 +36,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git merge --no-commit --no-ff origin/feat/cloudflare-workers-ai-content; then
+          if git merge --no-commit --no-ff -X ours origin/feat/cloudflare-workers-ai-content; then
             echo "Merge completed without content conflicts."
           else
             echo "Merge failed; listing conflicts and aborting."
@@ -45,6 +45,10 @@ jobs:
             git merge --abort || true
             exit 1
           fi
+
+      - name: Regenerate Astro 7 npm lockfile
+        if: success()
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 
       - name: Validate merged Astro 7 branch
         if: success()
