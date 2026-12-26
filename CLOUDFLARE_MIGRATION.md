@@ -11,7 +11,7 @@ Este documento descreve a implementação atual da branch `feat/cloudflare-worke
 - **Imagens externas:** URLs HTTPS públicas, validadas antes de salvar; não são baixadas nem copiadas pelo sistema.
 - **Sem R2:** nenhum bucket é necessário ou provisionado nesta configuração. Upload administrativo retorna HTTP 410 e a antiga rota `/media/*` retorna HTTP 404.
 - **Secrets do Worker:** `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET` e `CRON_SECRET` são necessários para as funções administrativas e agendadas. Nunca versionar seus valores.
-- **Cron Triggers:** a fila de sequências é processada a cada 15 minutos. Cada execução limita-se a três envios para respeitar a janela de execução do Cron no plano gratuito; a mesma combinação assinante/sequência reutiliza uma chave de idempotência da Brevo. Falhas ambíguas (timeout/5xx) ficam marcadas para reconciliação; erros permanentes não são repetidos automaticamente e respostas 429 podem ser tentadas novamente.
+- **Cron Triggers:** a fila de sequências é processada a cada 15 minutos. Cada execução limita-se a três envios (teto teórico de 288 por dia em execução contínua), com elegibilidade consultada em lote no D1; a mesma combinação assinante/sequência reutiliza uma chave de idempotência da Brevo. Falhas ambíguas (timeout/5xx) ficam marcadas para reconciliação; erros permanentes não são repetidos automaticamente e respostas 429 podem ser tentadas novamente. Se a lista crescer acima desse volume, a fila poderá acumular e o lote só deve ser ampliado após medir duração e CPU no Worker de teste.
 
 ## Recursos implementados
 
@@ -42,7 +42,7 @@ O workflow `Validate Cloudflare build` executa instalação pelo lockfile, migra
 
 1. Concluir CI do HEAD atual e revisar qualquer falha.
 2. Fazer inventário de conteúdo e imagens da hospedagem anterior, especialmente URLs legadas `/media/*`. Não migrar ou reescrever conteúdo automaticamente.
-3. Confirmar dados de inscritos e histórico na Brevo/origem antes de decidir importação.
+3. Confirmar dados de inscritos e histórico na Brevo/origem antes de decidir importação. Contatos que já cancelaram inscrição não são reativados automaticamente; implementar um fluxo explícito de nova confirmação antes de permitir reentrada.
 4. Gerar os Secrets no ambiente Cloudflare correto, sem colocá-los no Git ou no chat.
 5. Revisar migrations e confirmar o destino D1 antes de qualquer aplicação remota.
 6. Testar login, CRUD, IA, importadores, backup, Cron e mídia estática/externa no Worker de teste.
