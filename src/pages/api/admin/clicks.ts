@@ -1,4 +1,3 @@
-import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 
 export const prerender = false;
@@ -13,7 +12,7 @@ type D1Database = {
 };
 
 export const GET: APIRoute = async ({ url, locals }) => {
-  const db = cloudflareEnv.DB as D1Database | undefined;
+  const db = ((locals as any).cloudflareEnv ?? {}).DB as D1Database | undefined;
   if (!db) {
     return new Response(JSON.stringify({
       error: 'Banco D1 indisponível. Configure o binding DB no Worker.',
