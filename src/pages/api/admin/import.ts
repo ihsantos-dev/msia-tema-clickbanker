@@ -7,6 +7,32 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
 });
 const slugOk = (s: any) => typeof s === 'string' && s.length <= 180 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s);
+const MAX_REQUEST_BYTES = 26 * 1024 * 1024;
+async function boundedMultipartRequest(request: Request): Promise<Request | null> {
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declared) && declared > MAX_REQUEST_BYTES) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_REQUEST_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const headers = new Headers(request.headers);
+  headers.delete('content-length');
+  return new Request(request.url, { method: request.method, headers, body: new Blob(chunks) });
+}
 const imageTypes: Record<string, { mime: string; ext: string }> = {
   jpg: { mime: 'image/jpeg', ext: 'jpg' }, jpeg: { mime: 'image/jpeg', ext: 'jpg' },
   png: { mime: 'image/png', ext: 'png' }, webp: { mime: 'image/webp', ext: 'webp' },
@@ -40,7 +66,9 @@ export const POST: APIRoute = async ({ locals, request }) => {
   const db = env.DB, media = env.MEDIA;
   if (!db || !media) return json({ error: 'Bindings D1 e R2 são necessários para importar o backup.' }, 503);
   try {
-    const form = await request.formData();
+    const limitedRequest = await boundedMultipartRequest(request);
+    if (!limitedRequest) return json({ error: 'A requisição excede o limite de 26 MB ou está vazia.' }, 413);
+    const form = await limitedRequest.formData();
     const file = form.get('file');
     if (!(file instanceof File) || !file.name.toLowerCase().endsWith('.zip')) return json({ error: 'Selecione um arquivo ZIP.' }, 400);
     if (file.size <= 0 || file.size > 25 * 1024 * 1024) return json({ error: 'O arquivo ZIP deve ter até 25 MB.' }, 413);
@@ -57,7 +85,11 @@ export const POST: APIRoute = async ({ locals, request }) => {
       return json({ error: 'Formato de backup não suportado, artigos inválidos ou slugs duplicados.' }, 400);
     }
 
-    const entries = Object.values(zip.files).filter((entry: any) => !entry.dir && entry.name.startsWith('media/'));
+    const archiveFiles = Object.values(zip.files).filter((entry: any) => !entry.dir);
+    if (archiveFiles.some((entry: any) => entry.name !== 'manifest.json' && !entry.name.startsWith('media/'))) {
+      return json({ error: 'O backup contém arquivos fora das pastas permitidas.' }, 400);
+    }
+    const entries = archiveFiles.filter((entry: any) => entry.name.startsWith('media/'));
     if (entries.length > 1000) return json({ error: 'O backup contém imagens demais.' }, 413);
     const imageItems: Array<{ name: string; key: string; size: number; mime: string; bytes: Uint8Array }> = [];
     const postBytes = manifest.posts.reduce((sum: number, post: any) => sum + post.content.length * 4, 0);
@@ -70,7 +102,10 @@ export const POST: APIRoute = async ({ locals, request }) => {
         return json({ error: 'O backup contém um caminho de mídia inválido.' }, 400);
       }
       const folder = parts[0];
-      if (!['blog', 'images', 'products', 'avatars', 'site'].includes(folder)) return json({ error: 'O backup contém uma pasta de mídia não permitida.' }, 400);
+      if (!['blog', 'images', 'products', 'avatars', 'site'].includes(folder) ||
+          parts.some((part: string) => !/^[a-zA-Z0-9._-]+$/.test(part))) {
+        return json({ error: 'O backup contém um caminho de mídia não permitido.' }, 400);
+      }
       const ext = key.split('.').pop()?.toLowerCase() || '';
       const type = imageTypes[ext];
       if (!type) return json({ error: 'Formato de imagem não permitido no backup.' }, 415);
