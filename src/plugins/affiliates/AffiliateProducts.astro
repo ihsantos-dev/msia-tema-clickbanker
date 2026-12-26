@@ -1,5 +1,4 @@
 ---
-import { env as cloudflareEnv } from 'cloudflare:workers';
 /**
  * AffiliateProducts.astro — Renderizador de shortcodes de afiliados Amazon
  *
@@ -19,7 +18,7 @@ const config = await readRuntimeSetting(Astro.locals, 'affiliates', legacyConfig
 
 const enabled = config?.enabled === true;
 let products: any[] = [];
-const db = cloudflareEnv.DB;
+const db = ((Astro.locals as any).cloudflareEnv ?? {}).DB;
 if (enabled && db) {
   try {
     const result = await db.prepare('SELECT data_json FROM affiliate_products WHERE enabled=1 ORDER BY updated_at DESC').all();
