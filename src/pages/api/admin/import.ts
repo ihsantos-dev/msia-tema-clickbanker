@@ -105,6 +105,9 @@ function validateDatabase(database: unknown): { ok: boolean; error?: string; row
         return { ok: false, error: `A tabela ${table} contém um registro inválido.` };
       }
       if (table === 'app_settings') {
+        if (/(?:api.?key|secret|token|password|credential|private.?key|access.?key)/i.test(String(row.setting_key || ''))) {
+          return { ok: false, error: 'O backup contém uma chave de configuração sensível que não pode ser restaurada.' };
+        }
         try {
           const parsed = JSON.parse(String(row.setting_json));
           const sanitized = JSON.stringify(redactSecrets(parsed));
