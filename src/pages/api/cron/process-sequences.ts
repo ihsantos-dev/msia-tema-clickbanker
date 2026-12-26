@@ -84,7 +84,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
         if (!claimed) continue;
 
         processed++;
-        const htmlContent = String(sequence.body || '').split('\\n')
+        const htmlContent = String(sequence.body || '').split('\n')
           .map(line => `<p>${line}</p>`).join('');
         const result = await sendTransactionalEmail(
           apiKey, sub.email, String(sequence.subject || ''), htmlContent, senderEmail, senderName,
