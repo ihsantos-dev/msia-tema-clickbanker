@@ -31,8 +31,16 @@ function redactSecrets(value: unknown): unknown {
 function safeSettingRow(row: Record<string, unknown>) {
   let setting: unknown;
   try { setting = JSON.parse(String(row.setting_json ?? 'null')); }
-  catch { setting = null; }
-  return { ...row, setting_json: JSON.stringify(redactSecrets(setting)) };
+  catch { return null; }
+  const sanitized = JSON.stringify(redactSecrets(setting));
+  // Alguns segredos podem estar embutidos em strings de configuração, não em campos nomeados.
+  if (/(?:-----BEGIN (?:RSA |EC )?PRIVATE KEY-----|Bearer\\s+[A-Za-z0-9._-]{12,}|sk-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16})/i.test(sanitized)) return null;
+  return { ...row, setting_json: sanitized };
+}
+
+async function sha256(bytes: ArrayBuffer | Uint8Array) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes instanceof Uint8Array ? bytes : bytes);
+  return Array.from(new Uint8Array(digest)).map(value => value.toString(16).padStart(2, '0')).join('');
 }
 
 function safeMediaKey(key: string) {
@@ -53,13 +61,15 @@ export const GET: APIRoute = async ({ locals, url }) => {
   try {
     const database: Record<string, unknown[]> = {};
     let databaseBytes = 0;
+    let redactedSettings = 0;
     for (const table of TABLES) {
       const result = await db.prepare(`SELECT * FROM ${table} LIMIT ${MAX_ROWS_PER_TABLE + 1}`).all();
       const rows = (result.results ?? []) as Record<string, unknown>[];
       if (rows.length > MAX_ROWS_PER_TABLE) {
         return json({ error: `A tabela ${table} excede ${MAX_ROWS_PER_TABLE} registros. O backup foi cancelado para não gerar uma cópia incompleta.` }, 413);
       }
-      const safeRows = table === 'app_settings' ? rows.map(safeSettingRow) : rows;
+      const safeRows = table === 'app_settings' ? rows.map(safeSettingRow).filter(Boolean) : rows;
+      if (table === 'app_settings') redactedSettings += rows.length - safeRows.length;
       database[table] = safeRows;
       databaseBytes += new TextEncoder().encode(JSON.stringify(safeRows)).byteLength;
       if (databaseBytes > MAX_DATABASE_BYTES) {
@@ -67,7 +77,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       }
     }
 
-    const objects: Array<{ key: string; size: number; contentType: string }> = [];
+    const objects: Array<{ key: string; size: number; contentType: string; etag: string; cacheControl: string; sha256: string }> = [];
     let cursor: string | undefined;
     let mediaBytes = 0;
     do {
@@ -84,11 +94,16 @@ export const GET: APIRoute = async ({ locals, url }) => {
         if (mediaBytes > MAX_MEDIA_BYTES) {
           return json({ error: 'Os arquivos do R2 excedem 30 MB. O backup foi cancelado para não omitir arquivos.' }, 413);
         }
-        objects.push({
-          key: object.key,
-          size: object.size,
-          contentType: object.httpMetadata?.contentType || 'application/octet-stream',
-        });
+        const stored = await media.get(object.key);
+        if (!stored) return json({ error: `O arquivo ${object.key} desapareceu durante o inventário R2.` }, 409);
+        const bytes = await stored.arrayBuffer();
+        if (bytes.byteLength !== object.size) return json({ error: `O tamanho de ${object.key} mudou durante a exportação.` }, 409);
+        const contentType = stored.httpMetadata?.contentType || object.httpMetadata?.contentType || 'application/octet-stream';
+        if (!['image/jpeg','image/png','image/webp','image/gif','image/avif'].includes(contentType)) {
+          return json({ error: `O objeto ${object.key} não é uma imagem permitida (${contentType}).` }, 415);
+        }
+        objects.push({ key: object.key, size: object.size, contentType, etag: stored.httpEtag,
+          cacheControl: stored.httpMetadata?.cacheControl || 'public, max-age=31536000, immutable', sha256: await sha256(bytes) });
       }
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
@@ -97,8 +112,11 @@ export const GET: APIRoute = async ({ locals, url }) => {
     zip.file('manifest.json', JSON.stringify({
       version: 3,
       exportedAt: new Date().toISOString(),
+      schemaVersion: '0004_admin_login_rate_limit',
       scope: { tables: [...TABLES], mediaPrefixes: MEDIA_PREFIXES },
       database,
+      databaseSha256: await sha256(new TextEncoder().encode(JSON.stringify(database))),
+      redactedSettings,
       media: objects,
       exclusions: ['admin_login_attempts', 'subscribe_rate_limits', 'Cloudflare Worker secrets'],
     }));
@@ -108,7 +126,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
       const object = await media.get(item.key);
       if (!object) return json({ error: `O arquivo ${item.key} desapareceu durante a exportação. O backup foi cancelado.` }, 409);
       const bytes = await object.arrayBuffer();
-      if (bytes.byteLength !== item.size) return json({ error: `O arquivo ${item.key} mudou durante a exportação. O backup foi cancelado.` }, 409);
+      if (bytes.byteLength !== item.size || await sha256(bytes) !== item.sha256) return json({ error: `O arquivo ${item.key} mudou durante a exportação. O backup foi cancelado.` }, 409);
       actualMediaBytes += bytes.byteLength;
       zip.file(`media/${item.key}`, bytes);
     }
@@ -129,6 +147,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
         'X-Database-Rows': String(Object.values(database).reduce((sum, rows) => sum + rows.length, 0)),
         'X-Media-Count': String(objects.length),
         'X-Media-Bytes': String(actualMediaBytes),
+        'X-Redacted-Settings': String(redactedSettings),
         'Cache-Control': 'no-store',
       },
     });
