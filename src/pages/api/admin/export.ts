@@ -29,6 +29,7 @@ function redactSecrets(value: unknown): unknown {
 }
 
 function safeSettingRow(row: Record<string, unknown>) {
+  if (/(?:api.?key|secret|token|password|credential|private.?key|access.?key)/i.test(String(row.setting_key || ''))) return null;
   let setting: unknown;
   try { setting = JSON.parse(String(row.setting_json ?? 'null')); }
   catch { return null; }
