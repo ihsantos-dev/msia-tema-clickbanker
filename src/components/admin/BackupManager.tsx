@@ -34,6 +34,8 @@ export default function BackupManager({ siteName }: { siteName: string }) {
   const [conflictPolicy, setConflictPolicy] = useState<'skip' | 'overwrite'>('skip');
 
   async function handleExport() {
+    const confirmed = window.confirm('Este backup contém dados pessoais, incluindo e-mails de inscritos e histórico operacional. O arquivo será baixado apenas para este dispositivo. Guarde-o em local privado. Deseja continuar?');
+    if (!confirmed) return;
     setExporting(true);
     try {
       const res = await fetch(`/api/admin/export?site=${encodeURIComponent(siteName)}`);
@@ -174,7 +176,7 @@ export default function BackupManager({ siteName }: { siteName: string }) {
           </button>
           <div className="mt-4 p-3 bg-elev border border-border rounded-lg text-[11px] text-ink-muted leading-relaxed">
             <Info className="w-3 h-3 inline-block mr-1" />
-            O backup só é gerado se todos os registros e arquivos couberem nos limites de segurança; nenhum item é omitido silenciosamente.
+            Contém dados pessoais de inscritos. Segredos conhecidos são removidos; credenciais do Cloudflare não são exportadas. Guarde o ZIP em local privado. Se os limites forem excedidos, a exportação falha sem omitir itens silenciosamente.
           </div>
         </div>
 
