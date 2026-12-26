@@ -19,10 +19,15 @@ async function authorized(request: Request, env: any) {
 }
 function safeImage(value: unknown): boolean {
   if (value === undefined || value === '') return true;
-  if (typeof value !== 'string' || value.length > 2048) return false;
-  return value.startsWith('/media/') || (value.startsWith('https://') && (() => {
-    try { const u = new URL(value); return !u.username && !u.password; } catch { return false; }
-  })());
+  if (typeof value !== 'string' || value.length > 2048 || /[\\u0000-\\u0020\\\\]/.test(value)) return false;
+  if (value.startsWith('/')) {
+    return !value.startsWith('//') && !value.startsWith('/media/') &&
+      !value.split(/[?#]/, 1)[0].split('/').some(part => part === '..');
+  }
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password;
+  } catch { return false; }
 }
 function safeLink(value: unknown): boolean {
   if (value === undefined || value === '') return true;
