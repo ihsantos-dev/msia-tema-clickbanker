@@ -45,8 +45,12 @@ try {
     '<a href="javascript:alert(1)" onclick="alert(2)">link perigoso</a>',
     '<a href="//attacker.example" target="_blank">link externo ambíguo</a>',
     '<a href="https://example.com" target="_blank">link HTTPS</a>',
-    '<img src="https://attacker.example/pixel" onerror="alert(1)">',
-    '<img src="/media/foto-segura.webp" onerror="alert(1)" alt="Foto">',
+    '<img src="https://user:pass@attacker.example/pixel" onerror="alert(1)">',
+    '<img src="//attacker.example/pixel" onerror="alert(1)">',
+    '<img src="data:image/png;base64,AAAA" onerror="alert(1)">',
+    '<img src="https://images.example/foto.webp" onerror="alert(1)" alt="Foto externa">',
+    '<img src="/assets/foto-segura.webp" onerror="alert(1)" alt="Foto estática">',
+    '<img src="/media/foto-antiga.webp" onerror="alert(1)" alt="Foto legada">',
     '<svg onload="alert(1)"><script>alert(1)</script></svg>',
     '<style>body{display:none}</style>'
   ].join('');
@@ -56,13 +60,14 @@ try {
   const output = await response.text();
 
   assert.match(output, /<p>Texto seguro<\/p>/i);
-  assert.doesNotMatch(output, /<script|<iframe|<svg|<style|onclick|onerror|javascript:|attacker\.example/i);
+  assert.doesNotMatch(output, /<script|<iframe|<svg|<style|onclick|onerror|javascript:|attacker\.example|data:image|src="\\/media\\//i);
   assert.match(output, /href="https:\/\/example\.com"/i);
   assert.match(output, /rel="noopener noreferrer"/i);
-  assert.match(output, /src="\/media\/foto-segura\.webp"/i);
-  assert.match(output, /alt="Foto"/i);
+  assert.match(output, /src="https:\/\/images\.example\/foto\.webp"/i);
+  assert.match(output, /src="\/assets\/foto-segura\.webp"/i);
+  assert.match(output, /alt="Foto estática"/i);
 
-  console.log('HTMLRewriter sanitizer tests passed: active content, event handlers, unsafe URLs, external images and safe markup.');
+  console.log('HTMLRewriter sanitizer tests passed: active content, event handlers, unsafe URLs, safe HTTPS and /public images.');
 } finally {
   child.kill('SIGTERM');
   try { unlinkSync(configPath); } catch {}
