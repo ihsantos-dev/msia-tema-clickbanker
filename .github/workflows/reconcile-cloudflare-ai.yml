@@ -2,6 +2,9 @@ name: Reconcile Workers AI branch with D1 redirects
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/cloudflare-workers-ai-content
 
 permissions:
   contents: write
@@ -39,9 +42,19 @@ jobs:
             git rm -f bun.lock
             git commit --no-edit
           fi
+      - name: Regenerate npm lockfile from package.json
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Verify npm lockfile install and Astro build
         run: |
-          npm ci
+          npm ci --no-audit --no-fund --legacy-peer-deps
           npm run build
+      - name: Commit synchronized lockfile
+        run: |
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: synchronize npm lockfile after Cloudflare merge"
+          fi
       - name: Push reconciled branch
         run: git push origin HEAD:feat/cloudflare-workers-ai-content

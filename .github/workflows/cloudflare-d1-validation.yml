@@ -6,6 +6,7 @@ on:
       - feat/cloudflare-d1-redirects
   pull_request:
     branches:
+      - feat/cloudflare-runtime-astro5
       - feat/cloudflare-d1-redirects
 
 permissions:
