@@ -62,20 +62,30 @@ export async function sendTransactionalEmail(
         htmlContent,
     };
 
-    const res = await fetch(`${BREVO_BASE}/smtp/email`, {
-        method: 'POST',
-        headers: {
-            'api-key': apiKey,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-        },
-        body: JSON.stringify(body),
-    });
+    try {
+        const res = await fetch(`${BREVO_BASE}/smtp/email`, {
+            method: 'POST',
+            headers: {
+                'api-key': apiKey,
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+            },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(15000),
+        });
 
-    if (res.ok) return { success: true, message: 'Email enviado com sucesso.' };
-
-    const data = await res.json().catch(() => ({}));
-    return { success: false, message: data?.message || `Brevo error ${res.status}` };
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+            return {
+                success: true,
+                message: 'Email enviado com sucesso.',
+                messageId: typeof data?.messageId === 'string' ? data.messageId : undefined,
+            };
+        }
+        return { success: false, message: data?.message || `Brevo error ${res.status}` };
+    } catch {
+        return { success: false, message: 'Tempo limite ou falha de conexão com a Brevo.' };
+    }
 }
 
 /** Testa conexão com Brevo — GET /v3/account */
