@@ -985,73 +985,18 @@ function TestimonialsListEditor({ items, onChange }: { items: any[]; onChange: (
   );
 }
 
-// ===== Avatar input compacto (circular preview, upload+url tabs) =====
+// ===== Avatar input compacto sem upload =====
 function AvatarInput({ value, onChange }: { value: string; onChange: (url: string) => void }) {
-  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
-
-  async function handleFile(file: File) {
-    setError('');
-    if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type)) {
-      setError('Use JPG, PNG ou WebP');
-      return;
-    }
-    if (file.size > 500 * 1024) {
-      setError('Max 500KB');
-      return;
-    }
-    setUploading(true);
-    try {
-      const form = new FormData();
-      form.append('file', file);
-      form.append('folder', 'avatars');
-      const response = await fetch('/api/admin/media/upload', { method: 'POST', credentials: 'include', body: form });
-      const data = await response.json();
-      if (!response.ok || !data.url) throw new Error(data.error || 'Falha ao enviar avatar para R2.');
-      onChange(data.url);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setUploading(false);
-    }
-  }
-
   return (
     <div className="space-y-1">
-      <label className="relative block w-[60px] h-[60px] rounded-full overflow-hidden bg-elev border-2 border-border hover:border-primary cursor-pointer group transition-colors">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/jpeg,image/jpg,image/png,image/webp"
-          onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); e.target.value = ''; }}
-          className="hidden"
-        />
-        {value ? (
-          <img src={value} alt="" className="w-full h-full object-cover" onError={() => setError('URL inválida')} />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-rule group-hover:text-primary transition-colors">
-            <Plus className="w-5 h-5" />
-          </div>
-        )}
-        {uploading && (
-          <div className="absolute inset-0 bg-white/70 flex items-center justify-center rounded-full">
-            <Loader2 className="w-4 h-4 animate-spin text-primary" />
-          </div>
-        )}
-      </label>
-      {value && !uploading && (
-        <button
-          type="button"
-          onClick={(e) => { e.preventDefault(); onChange(''); }}
-          className="text-[9px] font-bold uppercase tracking-wider text-ink-faint hover:text-red-600 block w-[60px] text-center"
-        >
-          remover
-        </button>
-      )}
-      {error && (
-        <p className="text-[9px] text-red-600 leading-tight" style={{ width: '60px' }}>{error}</p>
-      )}
+      <div className="w-[60px] h-[60px] rounded-full overflow-hidden bg-elev border-2 border-border">
+        {value ? <img src={value} alt="" className="w-full h-full object-cover" onError={() => setError('URL não carregou')} /> : <div className="w-full h-full flex items-center justify-center text-rule"><Plus className="w-5 h-5" /></div>}
+      </div>
+      <input type="text" value={value} onChange={e => { setError(''); onChange(e.target.value); }} placeholder="URL HTTPS ou /images/avatar.webp" className="w-40 max-w-full bg-white border border-border rounded-md px-2 py-1 text-[10px]" />
+      <p className="text-[9px] text-ink-faint">URL HTTPS ou arquivo em /public.</p>
+      {value && <button type="button" onClick={() => onChange('')} className="text-[9px] font-bold uppercase tracking-wider text-ink-faint hover:text-red-600">remover</button>}
+      {error && <p className="text-[9px] text-red-600 leading-tight" style={{ width: '160px' }}>{error}</p>}
     </div>
   );
 }
