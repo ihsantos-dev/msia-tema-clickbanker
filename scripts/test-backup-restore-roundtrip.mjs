@@ -84,23 +84,20 @@ async function createDb() {
   return db;
 }
 
-function envFor(DB, MEDIA) { return { DB, MEDIA }; }
+function envFor(DB) { return { DB }; }
 
-async function postImport(DB, MEDIA, zipBytes, mode = 'preview', conflict = 'skip') {
+async function postImport(DB, zipBytes, mode = 'preview', conflict = 'skip') {
   const form = new FormData();
   form.set('file', new File([zipBytes], 'clickbanker-backup.zip', { type: 'application/zip' }));
   form.set('mode', mode);
   form.set('conflict', conflict);
   const request = new Request('https://test.local/api/admin/import', { method: 'POST', body: form });
-  return importBackup({ locals: { runtime: { env: envFor(DB, MEDIA) } }, request });
+  return importBackup({ locals: { runtime: { env: envFor(DB) } }, request });
 }
 
 const sourceDb = await createDb();
 const targetDb = await createDb();
 const conflictDb = await createDb();
-const sourceR2 = new TestR2();
-const targetR2 = new TestR2();
-const conflictR2 = new TestR2();
 
 sourceDb.prepare('INSERT INTO products(slug,data_json,active) VALUES(?,?,?)')
   .bind('produto-teste', JSON.stringify({ title: 'Produto de teste' }), 1).run();
@@ -121,29 +118,26 @@ sourceDb.prepare('INSERT INTO clicks(id,product_slug,referer,user_agent) VALUES(
 sourceDb.prepare('INSERT INTO blog_posts(slug,title,pub_date,draft,content_html) VALUES(?,?,?,?,?)')
   .bind('artigo-teste', 'Artigo de teste', '2026-12-26T00:00:00.000Z', 1, '<p>Rascunho</p>').run();
 
-const png = new Uint8Array([137,80,78,71,13,10,26,10,0,0,0,0,1,2,3,4]);
-await sourceR2.put('images/fixture.png', png, {
-  httpMetadata: { contentType: 'image/png', cacheControl: 'public, max-age=31536000, immutable' },
-});
-
 const exportResponse = await exportBackup({
-  locals: { runtime: { env: envFor(sourceDb, sourceR2) } },
+  locals: { runtime: { env: envFor(sourceDb) } },
   url: new URL('https://test.local/api/admin/export'),
 });
 assert.equal(exportResponse.status, 200, 'export must return HTTP 200');
 const backup = new Uint8Array(await exportResponse.arrayBuffer());
 const zip = await JSZip.loadAsync(backup);
 const manifest = JSON.parse(await zip.file('manifest.json').async('string'));
-assert.equal(manifest.version, 3);
+assert.equal(manifest.version, 4);
 assert.equal(manifest.counts.tables.clicks, 1);
-assert.equal(manifest.media.length, 1);
+assert.equal(manifest.media.length, 0);
+assert.equal(manifest.scope.mediaIncluded, false);
 assert.equal(JSON.stringify(manifest).includes('NAO_DEVE_EXPORTAR_123'), false, 'secret-like settings must be redacted');
 
-const preview = await postImport(targetDb, targetR2, backup, 'preview');
+const preview = await postImport(targetDb, backup, 'preview');
 assert.equal(preview.status, 200, 'preview must succeed');
 const previewBody = await preview.json();
 assert.equal(previewBody.tables.clicks.total, 1);
-assert.equal(previewBody.images.length, 1);
+assert.equal(previewBody.images.length, 0);
+assert.match(previewBody.note, /D1-only/);
 
 const applied = await postImport(targetDb, targetR2, backup, 'apply');
 assert.equal(applied.status, 200, 'restore must succeed');
@@ -157,7 +151,6 @@ assert.equal(targetDb.prepare('SELECT COUNT(*) AS n FROM blog_posts').first().n,
 assert.equal(targetDb.prepare('SELECT COUNT(*) AS n FROM redirects').first().n, 1);
 const restoredSettings = JSON.parse(targetDb.prepare('SELECT setting_json FROM app_settings WHERE setting_key=?').bind('siteConfig').first().setting_json);
 assert.equal(restoredSettings.apiKey, undefined, 'redacted secret must not return');
-assert.equal((await targetR2.get('images/fixture.png')).httpEtag, 'etag-images/fixture.png');
 
 const repeated = await postImport(targetDb, targetR2, backup, 'apply', 'skip');
 assert.equal(repeated.status, 200, 'repeat restore with skip must succeed');
@@ -173,10 +166,10 @@ assert.equal(rejected.status, 400, 'tampered database checksum must be rejected'
 
 conflictDb.prepare('INSERT INTO subscribers(id,email,name,source,tags_json,status) VALUES(?,?,?,?,?,?)')
   .bind(7, 'teste@example.invalid', 'Outro ID', 'fixture', '[]', 'active').run();
-const identityConflict = await postImport(conflictDb, conflictR2, backup, 'preview');
+const identityConflict = await postImport(conflictDb, backup, 'preview');
 assert.equal(identityConflict.status, 409, 'subscriber identity mismatch must be rejected');
 
-console.log('Backup v3 round-trip passed: export, preview, restore, repeat-restore idempotency, redaction, R2 media, checksum rejection, subscriber conflict.');
+console.log('Backup v4 D1-only round-trip passed: export, preview, restore, repeat-restore idempotency, redaction, checksum rejection, subscriber conflict.');
 sourceDb.close();
 targetDb.close();
 conflictDb.close();
