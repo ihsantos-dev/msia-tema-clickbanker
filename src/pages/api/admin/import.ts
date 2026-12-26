@@ -13,7 +13,7 @@ async function boundedMultipartRequest(request: Request): Promise<Request | null
   if (Number.isFinite(declared) && declared > MAX_REQUEST_BYTES) return null;
   if (!request.body) return null;
   const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const chunks: ArrayBuffer[] = [];
   let total = 0;
   try {
     while (true) {
@@ -24,7 +24,7 @@ async function boundedMultipartRequest(request: Request): Promise<Request | null
         await reader.cancel();
         return null;
       }
-      chunks.push(value);
+      chunks.push(value.slice().buffer as ArrayBuffer);
     }
   } finally {
     reader.releaseLock();
@@ -94,7 +94,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
     const imageItems: Array<{ name: string; key: string; size: number; mime: string; bytes: Uint8Array }> = [];
     const postBytes = manifest.posts.reduce((sum: number, post: any) => sum + post.content.length * 4, 0);
     if (postBytes > 20 * 1024 * 1024) return json({ error: 'O conteúdo dos artigos excede 20 MB.' }, 413);
-    let totalSize = postBytes;
+    let totalSize = manifestSize;
     for (const entry of entries as any[]) {
       const key = entry.name.slice('media/'.length);
       const parts = key.split('/');
@@ -128,7 +128,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
       manifest: { version: 2, exportedAt: manifest.exportedAt || null },
       posts: postItems.map(({ name, size, exists }) => ({ name, size, exists })),
       images: imagePreviews,
-      total_size: totalSize + postItems.reduce((sum, item) => sum + item.size, 0),
+      total_size: totalSize,
     });
 
     const postsResult = [], imagesResult = [];
