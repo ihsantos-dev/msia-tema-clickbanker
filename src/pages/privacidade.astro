@@ -1,9 +1,10 @@
 ---
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { readData } from '../lib/readData';
 
 const siteConfig = readData('siteConfig.json');
-const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+const runtimeEnv = cloudflareEnv;
 let privacy: any = readData('privacy.json', {});
 if (runtimeEnv.DB) {
   try {
