@@ -1,7 +1,6 @@
 import type { APIRoute } from 'astro';
 import seedProducts from '../../../data/products.json';
 import { isSafeImageSource } from '../../../lib/safeImageSource';
-import { isSafeImageSource } from '../../../lib/safeImageSource';
 
 export const prerender = false;
 
