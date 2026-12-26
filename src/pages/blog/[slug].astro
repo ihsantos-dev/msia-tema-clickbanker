@@ -1,4 +1,5 @@
 ---
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import Sidebar from '../../components/Sidebar.astro';
 import EmailInlineBanner from '../../plugins/email-list/EmailInlineBanner.astro';
@@ -15,7 +16,7 @@ import { normalizeCategories, getCategorySlug } from '../../lib/categorySlug';
 import { parseVideoUrl } from '../../lib/videoEmbed';
 import { renderShortcodes, hasShortcodes } from '../../lib/shortcodes';
 import type { Product } from '../../lib/products';
-const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+const runtimeEnv = cloudflareEnv;
 let authorsData: any[] = readData('authors.json', []);
 let rawCategories: any = readData('categories.json', []);
 if (runtimeEnv.DB) {
