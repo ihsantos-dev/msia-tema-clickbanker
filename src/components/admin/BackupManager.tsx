@@ -109,8 +109,8 @@ export default function BackupManager({ siteName }: { siteName: string }) {
       const data: PreviewResult = await res.json();
       setPreview(data);
       const tableStats = Object.values(data.tables || {});
-      const applied = tableStats.reduce((n, x) => n + (x.applied || 0), 0) + data.images.filter(x => x.status === 'created' || x.status === 'overwritten').length;
-      const skipped = tableStats.reduce((n, x) => n + (x.skipped || 0), 0) + data.images.filter(x => x.status === 'skipped').length;
+      const applied = tableStats.reduce((n, x) => n + (x.applied || 0), 0) + [...data.posts, ...data.images].filter(x => x.status === 'created' || x.status === 'overwritten').length;
+      const skipped = tableStats.reduce((n, x) => n + (x.skipped || 0), 0) + [...data.posts, ...data.images].filter(x => x.status === 'skipped').length;
       const errors = [...data.posts, ...data.images].filter(x => x.status === 'error').length;
       const msg = [
         applied > 0 && `${applied} aplicados`,
@@ -131,7 +131,7 @@ export default function BackupManager({ siteName }: { siteName: string }) {
     if (fileRef.current) fileRef.current.value = '';
   }
 
-  const conflictsCount = preview ? Object.values(preview.tables || {}).reduce((n, x) => n + (x.existing || 0), 0) + preview.images.filter(p => p.exists).length : 0;
+  const conflictsCount = preview ? Object.values(preview.tables || {}).reduce((n, x) => n + (x.existing || 0), 0) + preview.posts.filter(p => p.exists).length + preview.images.filter(p => p.exists).length : 0;
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -286,7 +286,7 @@ Selecionar .zip
 
               {/* Tabelas */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <TableSummary tables={preview.tables || {}} applied={!!preview.applied} />
+                {preview.manifest?.version === 2 ? <FileTable title="Artigos" icon={FileText} items={preview.posts} /> : <TableSummary tables={preview.tables || {}} applied={!!preview.applied} />}
                 <FileTable title="Arquivos R2" icon={ImageIcon} items={preview.images} />
               </div>
               {preview.note && <p className="mt-4 text-xs text-amber-700">{preview.note}</p>}
