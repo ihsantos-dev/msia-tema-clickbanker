@@ -2,9 +2,6 @@ name: Reconcile Workers AI branch with D1 redirects
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feat/cloudflare-workers-ai-content
 
 permissions:
   contents: write
