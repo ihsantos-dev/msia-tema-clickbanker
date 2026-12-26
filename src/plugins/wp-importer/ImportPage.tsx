@@ -392,7 +392,7 @@ export default function ImportPage() {
                     </div>
 
                     {(result.posts.imagesKeptExternal || 0) > 0 && (
-                        <p className="text-sm text-slate-600 mb-3">🖼️ {result.posts.imagesKeptExternal} imagem(ns) externa(s) preservada(s) por URL; os arquivos não foram copiados para o Cloudflare.</p>
+                        <p className="text-sm text-slate-600 mb-3">🖼️ {result.posts.imagesKeptExternal} imagem(ns) de capa externa(s) preservada(s) por URL; os arquivos não foram copiados para o Cloudflare.</p>
                     )}
                     {result.posts.imagesImported > 0 && (
                         <p className="text-sm text-slate-600 mb-3">
