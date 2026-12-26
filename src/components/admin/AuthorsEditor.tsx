@@ -63,20 +63,6 @@ export default function AuthorsEditor() {
         }
     };
 
-    const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file || !tempAuthor) return;
-        const form = new FormData();
-        form.append('file', file);
-        try {
-            const response = await fetch('/api/admin/media/upload', { method: 'POST', body: form });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || 'Falha ao enviar imagem.');
-            setTempAuthor({ ...tempAuthor, avatar: data.url });
-            triggerToast('Foto enviada para o armazenamento R2.', 'success');
-        } catch (err: any) { triggerToast(err.message || 'Não foi possível enviar a foto.', 'error'); }
-    };
-
     const saveModalAuthor = async () => {
         if (!tempAuthor?.name?.trim()) { triggerToast('O nome do autor é obrigatório!', 'error'); return; }
         const arr = [...authors];
@@ -198,22 +184,18 @@ export default function AuthorsEditor() {
                             <button onClick={() => setIsModalOpen(false)} aria-label="Fechar modal" className="w-10 h-10 min-h-[44px] min-w-[44px] flex items-center justify-center text-ink-faint hover:text-ink hover:bg-elev rounded transition-colors"><X className="w-4 h-4" aria-hidden="true" /></button>
                         </div>
                         <div className="p-6 overflow-y-auto max-h-[70vh] flex flex-col gap-6">
-                            <label aria-label="Foto do autor — clique para fazer upload" className="w-28 h-28 rounded-full overflow-hidden border-4 border-border shadow-inner bg-elev flex flex-col items-center justify-center mx-auto relative group cursor-pointer">
-                                <input type="file" accept="image/*" className="hidden" aria-label="Selecionar foto do autor" onChange={handleImageUpload} />
-                                {tempAuthor.avatar ? (
-                                    <>
-                                        <img src={tempAuthor.avatar} alt="Avatar" className="absolute inset-0 w-full h-full object-cover group-hover:opacity-40 transition-opacity" />
-                                        <div className="absolute inset-0 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <ImageIcon className="w-8 h-8 text-ink drop-shadow-md" />
-                                        </div>
-                                    </>
-                                ) : (
-                                    <div className="flex flex-col items-center text-ink-faint group-hover:text-primary transition-colors">
-                                        <ImageIcon className="w-8 h-8 mb-1" />
-                                        <span className="text-[9px] font-black uppercase tracking-wider">Upload PNG</span>
-                                    </div>
-                                )}
-                            </label>
+                            <div className="space-y-2">
+                                <label className="block text-xs font-black text-ink-faint uppercase tracking-widest text-center">URL da foto do autor (HTTPS)</label>
+                                <input
+                                    type="url"
+                                    placeholder="https://exemplo.com/foto.jpg ou /uploads/images/foto.jpg"
+                                    value={tempAuthor.avatar || ''}
+                                    onChange={e => setTempAuthor({ ...tempAuthor, avatar: e.target.value })}
+                                    className="w-full bg-elev border border-border rounded-md px-4 py-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-primary/30 text-center"
+                                />
+                                <p className="text-[11px] text-ink-faint text-center">Upload direto está desativado sem R2. Use uma URL HTTPS ou um arquivo estático em /public.</p>
+                                {tempAuthor.avatar && <img src={tempAuthor.avatar} alt="Prévia do avatar" className="w-28 h-28 rounded-full object-cover border-4 border-border mx-auto" />}
+                            </div>
                             <div className="space-y-4 w-full">
                                 {[
                                     { key: 'name', label: 'Nome Completo', placeholder: 'Ex: João da Silva', type: 'text' },
