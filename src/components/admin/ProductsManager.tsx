@@ -186,7 +186,7 @@ export default function ProductsManager() {
           <Package className="w-16 h-16 text-rule mb-4" />
           <h3 className="text-xl font-bold text-ink-muted mb-2">Nenhum produto cadastrado</h3>
           <p className="text-ink-muted max-w-sm mb-6">Cadastre um produto pra usar como referência em posts via slug e ter tracking de clicks via /go/&lt;slug&gt;.</p>
-          <button onClick={() => { setTemp({ ...EMPTY_PRODUCT }); setEditingIndex(null); setPendingImageFile(null); setImagePreview(''); setImageError(''); setImageTab('upload'); setIsModalOpen(true); }}
+          <button onClick={() => { setTemp({ ...EMPTY_PRODUCT }); setEditingIndex(null); setIsModalOpen(true); }}
             className="bg-ink hover:bg-primary text-white font-bold px-6 py-3 rounded-xl flex items-center gap-2">
             <Plus className="w-4 h-4" /> Adicionar primeiro produto
           </button>
