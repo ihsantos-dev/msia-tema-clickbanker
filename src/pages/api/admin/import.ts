@@ -313,8 +313,10 @@ export const POST: APIRoute = async ({ locals, request }) => {
       let applied = 0;
       // IDs de eventos de analytics/envios são locais ao banco; as chaves de negócio
       // preservam a identidade e evitam colisões de autoincremento entre ambientes.
+      // Preservar o ID dos cliques torna a restauração repetível: sem isso,
+      // cada nova tentativa criaria cópias dos mesmos eventos de analytics.
+      // O histórico de envios mantém IDs locais e usa sua chave de negócio única.
       const columns = spec.columns.filter(column =>
-        !(table === 'clicks' && column === 'id') &&
         !(table === 'email_sequence_sends' && column === 'id')
       );
       for (let offset = 0; offset < rows.length; offset += 50) {
