@@ -1,0 +1,45 @@
+name: Repair Cloudflare runtime branch
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/cloudflare-runtime-astro5
+
+permissions:
+  contents: write
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout runtime branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/cloudflare-runtime-astro5
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Regenerate lockfile from package.json
+        run: bun install --lockfile-only
+
+      - name: Verify frozen install and Astro build
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
+      - name: Reconcile latest foundation branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin feat/cloudflare-workers-foundation
+          git merge --no-edit origin/feat/cloudflare-workers-foundation
+          git add bun.lock
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: regenerate Bun lockfile and sync foundation"
+          fi
+          git push origin HEAD:feat/cloudflare-runtime-astro5
