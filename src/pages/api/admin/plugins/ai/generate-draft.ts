@@ -73,6 +73,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
             return json({ success: false, error: 'Corpo JSON inválido.' }, 400);
         }
         const title = typeof body.title === 'string' ? body.title.trim() : '';
+        const keyword = typeof body.keyword === 'string' ? body.keyword.trim() : '';
+        if (keyword.length > 100) return json({ success: false, error: 'A palavra-chave deve ter até 100 caracteres.' }, 400);
         if (!title || title.length > MAX_TITLE_LENGTH) {
             return json({ success: false, error: 'Informe um título com até 180 caracteres.' }, 400);
         }
@@ -122,7 +124,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
         };
 
         const content = await generatePostContent(
-            title,
+            keyword && !title.toLocaleLowerCase('pt-BR').includes(keyword.toLocaleLowerCase('pt-BR'))
+                ? `${title} (palavra-chave principal: ${keyword})`
+                : title,
             outlines,
             postType,
             postType === 'commercial' ? commercialSubType : undefined,
