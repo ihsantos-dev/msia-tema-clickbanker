@@ -3,6 +3,37 @@ import legacyProducts from '../../../data/affiliateProducts.json';
 import { validateSession } from '../../../lib/auth';
 
 export const prerender = false;
+const MAX_BODY_BYTES = 5_000_000;
+async function readJsonBody(request: Request): Promise<any | null> {
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw new RangeError('payload-too-large');
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel();
+        throw new RangeError('payload-too-large');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try { return JSON.parse(new TextDecoder().decode(bytes)); }
+  catch { return null; }
+}
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
 });
@@ -56,7 +87,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {
-    const body = await request.json().catch(() => null) as any;
+    const body = await readJsonBody(request);
     if (!Array.isArray(body?.products) || body.products.length > 1000 ||
         !body.products.every(validProduct) ||
         new Set(body.products.map((p: Product) => p.slug)).size !== body.products.length) {
@@ -76,5 +107,5 @@ export const PUT: APIRoute = async ({ request, locals }) => {
       ).bind(p.slug, JSON.stringify(p), p.enabled === false ? 0 : 1)),
     ]);
     return json({ success: true, count: body.products.length });
-  } catch { return json({ error: 'Não foi possível salvar os produtos afiliados.' }, 500); }
+  } catch (error) { if (error instanceof RangeError) return json({ error: 'A lista de produtos afiliados excede 5 MB.' }, 413); return json({ error: 'Não foi possível salvar os produtos afiliados.' }, 500); }
 };
