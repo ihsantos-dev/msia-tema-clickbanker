@@ -17,7 +17,7 @@ export default defineConfig({
                 name: 'clickbanker-db',
                 id: '49dfbd55-83d5-4e9c-b855-5369f89fb0cb',
             }),
-            AI: bindings.ai({ dev: { remote: true } }),
+            AI: bindings.ai(),
             ASSETS: bindings.assets(),
         },
     },
