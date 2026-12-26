@@ -92,16 +92,41 @@ async function signRequest(accessKey: string, secretKey: string, payload: string
 
 export const POST: APIRoute = async ({ request, locals }) => {
     try {
-        const body = await request.json().catch(() => ({}));
-        const asin = extractAsin(body.asin || '');
-        if (!asin) {
-            return json({ error: 'ASIN inválido. Informe o código de 10 caracteres (ex: B0CHX1W1XY) ou a URL completa do produto.' }, 400);
-        }
-
         const env = (locals as any).runtime?.env ?? {};
         const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
             .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
         if (!await validateSession(cookie, env.ADMIN_SESSION_SECRET)) return json({ error: 'Não autorizado.' }, 401);
+
+        const declaredLength = Number(request.headers.get('content-length') || 0);
+        if (declaredLength > 8 * 1024) return json({ error: 'Requisição maior que 8 KB.' }, 413);
+        if (!request.body) return json({ error: 'Corpo JSON obrigatório.' }, 400);
+        const reader = request.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        try {
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                total += value.byteLength;
+                if (total > 8 * 1024) {
+                    await reader.cancel();
+                    return json({ error: 'Requisição maior que 8 KB.' }, 413);
+                }
+                chunks.push(value);
+            }
+        } finally {
+            reader.releaseLock();
+        }
+        const bytes = new Uint8Array(total);
+        let offset = 0;
+        for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+        let body: any;
+        try { body = JSON.parse(new TextDecoder().decode(bytes)); }
+        catch { return json({ error: 'JSON inválido.' }, 400); }
+        const asin = extractAsin(body.asin || '');
+        if (!asin) {
+            return json({ error: 'ASIN inválido. Informe o código de 10 caracteres (ex: B0CHX1W1XY) ou a URL completa do produto.' }, 400);
+        }
 
         const accessKey = String(env.AMAZON_ACCESS_KEY || '').trim();
         const secretKey = String(env.AMAZON_SECRET_KEY || '').trim();
