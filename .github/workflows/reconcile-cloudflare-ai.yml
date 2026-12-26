@@ -30,6 +30,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git merge --no-edit -X ours origin/feat/cloudflare-d1-redirects
+          # This branch intentionally uses package-lock.json/npm, not bun.lock.
+          if git ls-files -u -- bun.lock | grep -q .; then
+            git rm -f bun.lock
+          fi
       - name: Verify lockfile install and Astro build
         run: |
           npm ci
