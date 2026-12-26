@@ -22,6 +22,7 @@ async function getRedirects(db?: D1Database): Promise<Array<{from_path:string;to
 }
 
 export const onRequest = defineMiddleware(async (context, next) => {
+    (context.locals as any).cloudflareEnv = cloudflareEnv;
     const { pathname } = context.url;
     const legacySearch = pathname.match(/^\/search\/([^/]+)\/?$/);
     if (legacySearch) {
