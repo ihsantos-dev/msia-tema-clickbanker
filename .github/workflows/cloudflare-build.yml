@@ -2,7 +2,7 @@ name: Validate Cloudflare build
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/cloudflare-d1-redirects]
   push:
     branches:
       - feat/cloudflare-workers-ai-content
