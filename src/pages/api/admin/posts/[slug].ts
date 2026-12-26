@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { sanitizeHtml } from '../../../../../lib/sanitizeHtml';
+import { sanitizeHtml } from '../../../../lib/sanitizeHtml';
 
 async function readTextLimited(request: Request, maxBytes = 550_000): Promise<string | null> {
  const declared = Number(request.headers.get('content-length') || 0);
