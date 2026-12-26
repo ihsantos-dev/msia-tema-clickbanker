@@ -102,11 +102,6 @@ const sourceR2 = new TestR2();
 const targetR2 = new TestR2();
 const conflictR2 = new TestR2();
 
-try {
-  sourceDb.prepare('INSERT INTO products(slug,data_json,active) VALUES(?,?,?)')
-    .run?.();
-} catch {}
-
 sourceDb.prepare('INSERT INTO products(slug,data_json,active) VALUES(?,?,?)')
   .bind('produto-teste', JSON.stringify({ title: 'Produto de teste' }), 1).run();
 sourceDb.prepare('INSERT INTO affiliate_products(slug,data_json,enabled) VALUES(?,?,?)')
