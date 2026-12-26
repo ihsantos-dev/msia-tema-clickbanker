@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../../lib/auth';
 import { readData } from '../../../../../lib/readData';
+import { sanitizeHtml } from '../../../../../lib/sanitizeHtml';
 
 export const prerender = false;
 
@@ -220,6 +221,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         for (const originalUrl of imageUrls) {
           if (!imageMap.has(originalUrl) && !safeExternalUrl(originalUrl)) content = content.split(originalUrl).join('');
         }
+        content = await sanitizeHtml(content);
         const originalThumb = String(post.thumbnailUrl || '');
         const heroImage = imageMap.get(originalThumb) || (safeExternalUrl(originalThumb) ? originalThumb : '');
         await env.DB.prepare(
