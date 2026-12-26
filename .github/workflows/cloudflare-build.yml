@@ -23,6 +23,8 @@ jobs:
           cache: npm
       - name: Install dependencies from lockfile
         run: npm ci --no-audit --no-fund --legacy-peer-deps
+      - name: Apply D1 migrations locally
+        run: npx --no-install wrangler d1 migrations apply clickbanker-db --local --persist-to .wrangler/d1-test
       - name: Build Astro
         run: npm run build
       - name: Exclude Worker bundle from static assets
