@@ -128,7 +128,7 @@ function validateDatabase(database: unknown): { ok: boolean; error?: string; row
 export const POST: APIRoute = async ({ locals, request }) => {
   const env = (locals as any).runtime?.env ?? {};
   const db = env.DB, media = env.MEDIA;
-  if (!db || !media) return json({ error: 'Bindings D1 e R2 são necessários para importar o backup.' }, 503);
+  if (!db) return json({ error: 'Binding D1 não configurado.' }, 503);
 
   try {
     const limitedRequest = await boundedMultipartRequest(request);
@@ -147,6 +147,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
     const manifest = JSON.parse(await manifestFile.async('string'));
 
     if (manifest?.version === 2) {
+      if (!media) return json({ error: 'Este backup antigo inclui imagens R2. A restauração de mídia não está disponível no modo sem R2.' }, 503);
       if (!Array.isArray(manifest.posts) || manifest.posts.length > 1000 ||
           !manifest.posts.every((post: any) => isRecord(post) && typeof post.slug === 'string' &&
             /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(post.slug) && post.slug.length <= 180 &&
@@ -211,7 +212,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
       for (let offset = 0; offset < statements.length; offset += 50) await db.batch(statements.slice(offset, offset + 50));
       return json({ manifest: { version: 2, exportedAt: manifest.exportedAt || null, applied: true }, posts: postsResult, images: imagesResult, total_size: totalSize + postBytes, applied: true });
     }
-    if (manifest?.version !== 3 || manifest.schemaVersion !== '0004_admin_login_rate_limit') return json({ error: 'Versão de backup ou esquema D1 não suportado.' }, 400);
+    if (![3, 4].includes(manifest?.version) || manifest.schemaVersion !== '0004_admin_login_rate_limit') return json({ error: 'Versão de backup ou esquema D1 não suportado.' }, 400);
     if (typeof manifest.databaseSha256 !== 'string' || await sha256(new TextEncoder().encode(JSON.stringify(manifest.database))) !== manifest.databaseSha256) {
       return json({ error: 'A verificação SHA-256 dos dados D1 falhou. O backup pode estar corrompido.' }, 400);
     }
@@ -221,6 +222,66 @@ export const POST: APIRoute = async ({ locals, request }) => {
         (Object.keys(TABLES) as string[]).some(table => manifest.counts.tables[table] !== checked.rows![table].length)) {
       return json({ error: 'As contagens do manifesto não correspondem aos dados D1.' }, 400);
     }
+
+    if (manifest.version === 4) {
+      if (!Array.isArray(manifest.media) || manifest.media.length !== 0) {
+        return json({ error: 'O backup D1-only não pode conter arquivos de mídia.' }, 400);
+      }
+      const archiveFiles = Object.values(zip.files).filter((entry: any) => !entry.dir);
+      if (archiveFiles.some((entry: any) => entry.name !== 'manifest.json')) {
+        return json({ error: 'O ZIP D1-only contém arquivos fora do manifesto.' }, 400);
+      }
+      for (const subscriber of checked.rows.subscribers) {
+        const existing = await db.prepare('SELECT id, email FROM subscribers WHERE id = ? OR email = ? COLLATE NOCASE LIMIT 1')
+          .bind(subscriber.id, subscriber.email).first();
+        if (existing && (Number(existing.id) !== Number(subscriber.id) || String(existing.email).toLowerCase() !== String(subscriber.email).toLowerCase())) {
+          return json({ error: 'O backup contém um inscrito cujo ID/e-mail conflita com outro registro no destino. Restaure em um D1 vazio ou reconcilie os inscritos antes.' }, 409);
+        }
+      }
+      const tablePreviews: Record<string, { total: number; existing: number }> = {};
+      for (const table of Object.keys(TABLES) as TableName[]) {
+        const count = await db.prepare(`SELECT COUNT(*) AS total FROM ${table}`).first();
+        tablePreviews[table] = { total: checked.rows[table].length, existing: Number((count as any)?.total || 0) };
+      }
+      const totalSize = manifestSize + checked.bytes!;
+      if (mode !== 'apply') return json({
+        manifest: { version: 4, exportedAt: manifest.exportedAt || null },
+        tables: tablePreviews,
+        posts: checked.rows.blog_posts.map(row => ({ name: row.slug, size: new TextEncoder().encode(row.content_html).byteLength, exists: false })),
+        images: [],
+        total_size: totalSize,
+        note: 'Backup D1-only: imagens hospedadas externamente e arquivos estáticos não são incluídos nem restaurados.',
+      });
+      const tableResults: Record<string, { total: number; applied: number; skipped: number; policy: string }> = {};
+      const order = ['products','affiliate_products','subscribers','app_settings','redirects','clicks','blog_posts','landing_pages','email_sequence_sends'] as TableName[];
+      for (const table of order) {
+        const spec = TABLES[table] as { columns: readonly string[]; key: readonly string[] };
+        const rows = checked.rows[table];
+        let applied = 0;
+        const columns = spec.columns.filter(column => !(table === 'email_sequence_sends' && column === 'id'));
+        for (let offset = 0; offset < rows.length; offset += 50) {
+          const statements = rows.slice(offset, offset + 50).map(row => {
+            const placeholders = columns.map(() => '?').join(',');
+            const updates = columns.filter(column => !spec.key.includes(column)).map(column => `${column}=excluded.${column}`).join(',');
+            const conflictClause = conflict === 'skip' ? 'ON CONFLICT DO NOTHING' :
+              `ON CONFLICT(${spec.key.join(',')}) DO ${updates ? `UPDATE SET ${updates}` : 'NOTHING'}`;
+            return db.prepare(`INSERT INTO ${table} (${columns.join(',')}) VALUES (${placeholders}) ${conflictClause}`)
+              .bind(...columns.map(column => row[column] ?? null));
+          });
+          if (statements.length) {
+            const results = await db.batch(statements);
+            applied += results.reduce((sum: number, result: any) => sum + Number(result?.meta?.changes || 0), 0);
+          }
+        }
+        tableResults[table] = { total: rows.length, applied, skipped: conflict === 'skip' ? Math.max(0, rows.length - applied) : 0, policy: conflict };
+      }
+      return json({
+        manifest: { version: 4, exportedAt: manifest.exportedAt || null, applied: true },
+        tables: tableResults, posts: [], images: [], total_size: totalSize, applied: true,
+        note: 'Restauração D1 concluída. Arquivos de mídia não fazem parte deste backup.',
+      });
+    }
+    if (!media) return json({ error: 'Este backup v3 exige R2 para restaurar os arquivos de mídia. Use um backup D1-only v4.' }, 503);
 
     if (!Array.isArray(manifest.media) || manifest.media.length > MAX_MEDIA_OBJECTS) {
       return json({ error: 'A lista de arquivos R2 é inválida ou excede 1.000 objetos.' }, 413);
