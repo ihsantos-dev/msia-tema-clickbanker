@@ -1,3 +1,5 @@
+import { isSafeImageSource } from './safeImageSource';
+
 const ALLOWED_TAGS = new Set([
   'p','br','hr','h1','h2','h3','h4','h5','h6','blockquote','pre','code',
   'ul','ol','li','strong','b','em','i','u','s','del','sub','sup','span','div',
@@ -30,17 +32,7 @@ function safeHref(value: string): string {
 }
 
 function safeImageSrc(value: string): string {
-  const candidate = value.trim();
-  if (!candidate || /[\\u0000-\\u0020\\\\]/.test(candidate) || candidate.startsWith('//')) return '';
-  if (candidate.startsWith('/')) {
-    if (candidate.startsWith('/media/') || candidate.split(/[?#]/, 1)[0].split('/').some(part => part === '..')) return '';
-    return candidate;
-  }
-  try {
-    const url = new URL(candidate);
-    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password) return '';
-    return candidate;
-  } catch { return ''; }
+  return isSafeImageSource(value) ? value.trim() : '';
 }
 
 /**
