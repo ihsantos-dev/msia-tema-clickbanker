@@ -39,14 +39,22 @@ export const GET: APIRoute = async ({ request, locals }) => {
   if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {
     const row = await env.DB.prepare('SELECT setting_json FROM app_settings WHERE setting_key=?').bind('affiliates').first();
-    const saved = row?.setting_json ? JSON.parse(row.setting_json) : fallback();
-    // Nunca devolve credenciais, mesmo que uma configuração antiga as contenha.
-    const publicSettings = { ...(saved ?? {}) };
-    delete publicSettings.amazonAccessKey;
-    delete publicSettings.amazonSecretKey;
-    delete publicSettings.accessKey;
-    delete publicSettings.secretKey;
-    return json({ ...fallback(), ...publicSettings });
+    const saved = row?.setting_json ? JSON.parse(row.setting_json) : {};
+    const defaults = fallback();
+    // Lista permitida explícita: nunca devolve propriedades extras de configurações legadas.
+    const publicSettings = {
+      enabled: typeof saved?.enabled === 'boolean' ? saved.enabled : defaults.enabled,
+      amazonTag: typeof saved?.amazonTag === 'string' ? saved.amazonTag : defaults.amazonTag,
+      defaultButtonText: typeof saved?.defaultButtonText === 'string' ? saved.defaultButtonText : defaults.defaultButtonText,
+      buttonColor: typeof saved?.buttonColor === 'string' ? saved.buttonColor : defaults.buttonColor,
+      showPrices: typeof saved?.showPrices === 'boolean' ? saved.showPrices : defaults.showPrices,
+      showRatings: typeof saved?.showRatings === 'boolean' ? saved.showRatings : defaults.showRatings,
+      showProscons: typeof saved?.showProscons === 'boolean' ? saved.showProscons : defaults.showProscons,
+      showBadges: typeof saved?.showBadges === 'boolean' ? saved.showBadges : defaults.showBadges,
+      disclaimer: typeof saved?.disclaimer === 'string' ? saved.disclaimer : defaults.disclaimer,
+      showDisclaimer: typeof saved?.showDisclaimer === 'boolean' ? saved.showDisclaimer : defaults.showDisclaimer,
+    };
+    return json(publicSettings);
   } catch { return json({ error: 'Não foi possível carregar as configurações afiliadas.' }, 500); }
 };
 export const PUT: APIRoute = async ({ request, locals }) => {
