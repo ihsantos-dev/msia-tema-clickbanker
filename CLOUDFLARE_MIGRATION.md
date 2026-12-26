@@ -8,7 +8,7 @@ Este documento descreve a implementação atual da branch `feat/cloudflare-worke
 - **D1:** CMS, produtos, afiliados, landing pages, configurações, inscritos, sequências, cliques e redirecionamentos.
 - **Workers AI:** geração de artigos como rascunhos, com revisão e salvamento manual no editor.
 - **Assets estáticos:** arquivos do diretório `public/` são servidos pelo binding `ASSETS`.
-- **Imagens externas:** URLs HTTPS públicas, validadas antes de salvar; não são baixadas nem copiadas pelo sistema.
+- **Imagens externas:** URLs HTTPS públicas, validadas antes de salvar; não são baixadas nem copiadas pelo sistema. O adapter usa `imageService: 'passthrough'`; o site não usa otimização Astro/Sharp e serve imagens diretamente.
 - **Sem R2:** nenhum bucket é necessário ou provisionado nesta configuração. Upload administrativo retorna HTTP 410 e a antiga rota `/media/*` retorna HTTP 404.
 - **Secrets do Worker:** `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET` e `CRON_SECRET` são necessários para as funções administrativas e agendadas. Nunca versionar seus valores.
 - **Cron Triggers:** a fila de sequências é processada a cada 15 minutos. Cada execução limita-se a três envios (teto teórico de 288 por dia em execução contínua), com elegibilidade consultada em lote no D1; a mesma combinação assinante/sequência reutiliza uma chave de idempotência da Brevo. Falhas ambíguas (timeout/5xx) ficam marcadas para reconciliação; erros permanentes não são repetidos automaticamente e respostas 429 podem ser tentadas novamente. Se a lista crescer acima desse volume, a fila poderá acumular e o lote só deve ser ampliado após medir duração e CPU no Worker de teste.
