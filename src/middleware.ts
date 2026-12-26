@@ -1,4 +1,5 @@
 import { defineMiddleware } from 'astro:middleware';
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import { validateSession, COOKIE_NAME_EXPORT as COOKIE_NAME } from './lib/auth';
 
 type RuntimeEnv = {
@@ -31,8 +32,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
             return new Response('Busca inválida.', { status: 400 });
         }
     }
-    const runtime = (context.locals as any).runtime;
-    const env = (runtime?.env ?? {}) as RuntimeEnv;
+    const env = cloudflareEnv as unknown as RuntimeEnv;
 
     if (!pathname.startsWith('/admin') && !pathname.startsWith('/api/')) {
         const redirects = await getRedirects(env.DB);
