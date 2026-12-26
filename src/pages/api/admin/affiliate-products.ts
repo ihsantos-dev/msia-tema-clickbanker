@@ -62,6 +62,12 @@ export const PUT: APIRoute = async ({ request, locals }) => {
         new Set(body.products.map((p: Product) => p.slug)).size !== body.products.length) {
       return json({ error: 'Lista de produtos inválida.' }, 400);
     }
+    if (body.products.length === 0) {
+      const existing = await env.DB.prepare('SELECT slug FROM affiliate_products LIMIT 1').all();
+      if ((existing.results ?? []).length > 0) {
+        return json({ error: 'A lista vazia não pode desativar todos os produtos afiliados. Preserve os produtos ou faça a remoção individual pelo painel.' }, 409);
+      }
+    }
     await env.DB.batch([
       env.DB.prepare('UPDATE affiliate_products SET enabled=0'),
       env.DB.prepare("INSERT INTO app_settings(setting_key,setting_json) VALUES('affiliate_products_imported','true') ON CONFLICT(setting_key) DO NOTHING"),
