@@ -13,8 +13,6 @@ export default defineConfig({
     adapter: cloudflare({
         // ClickBanker serves HTTPS and /public images directly; no image transformation binding is needed.
         imageService: 'passthrough',
-        // Static prerendering does not need Workers bindings; avoid remote AI proxy during CI.
-        prerenderEnvironment: 'node',
     }),
     integrations: [
         react(),
