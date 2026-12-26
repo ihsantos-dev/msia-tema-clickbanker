@@ -14,6 +14,8 @@ type D1 = {
   batch<T = unknown>(statements: D1PreparedStatement[]): Promise<T[]>;
 };
 
+function isSafeHoplink(value: string): boolean { try { const url = new URL(value); return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password; } catch { return false; } }
+
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -68,7 +70,9 @@ export const PUT: APIRoute = async ({ request, locals }) => {
   if (!db) return json({ error: 'Banco D1 indisponível.' }, 503);
 
   try {
-    const body = await request.json() as { products?: unknown };
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).byteLength > 5_000_000) return json({ error: 'Lista de produtos muito grande.' }, 413);
+    const body = JSON.parse(raw) as { products?: unknown };
     const products = body?.products;
     if (!Array.isArray(products) || products.length > 2000) {
       return json({ error: 'Lista de produtos inválida.' }, 400);
@@ -80,11 +84,12 @@ export const PUT: APIRoute = async ({ request, locals }) => {
       if (
         !product ||
         typeof product.slug !== 'string' ||
+        product.slug.length > 180 ||
         !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(product.slug) ||
         typeof product.name !== 'string' ||
-        !product.name.trim() ||
-        typeof product.hoplink !== 'string' ||
-        !/^https:\/\//i.test(product.hoplink) ||
+        !product.name.trim() || product.name.length > 240 ||
+        typeof product.hoplink !== 'string' || product.hoplink.length > 2048 ||
+        !isSafeHoplink(product.hoplink) ||
         seen.has(product.slug)
       ) {
         return json({
