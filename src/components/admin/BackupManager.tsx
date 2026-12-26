@@ -142,7 +142,7 @@ export default function BackupManager({ siteName }: { siteName: string }) {
           </div>
           <div>
             <h1 className="text-xl font-extrabold text-ink tracking-tight" style={{ letterSpacing: '-0.02em' }}>
-              Backup completo
+              Backup D1-only
             </h1>
             <p className="text-sm text-ink-muted mt-1 leading-relaxed">
               O ZIP inclui os dados operacionais do D1 (produtos, afiliados, landing pages, inscritos, sequências, configurações, redirecionamentos, cliques e artigos). Imagens e arquivos de mídia não são incluídos. Segredos do Cloudflare e limites temporários de login/inscrição ficam de fora.
