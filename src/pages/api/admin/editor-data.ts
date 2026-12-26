@@ -87,6 +87,8 @@ function validSiteConfig(value: any) {
   if (value.name !== undefined && (typeof value.name !== 'string' || value.name.length > 120)) return false;
   if (value.logo !== undefined && !isSafeImageSource(value.logo)) return false;
   if (value.favicon !== undefined && !isSafeImageSource(value.favicon)) return false;
+  if (value.instagramFeed !== undefined && (!Array.isArray(value.instagramFeed) || value.instagramFeed.length > 6 ||
+      !value.instagramFeed.every((item: any) => isSafeImageSource(typeof item === 'string' ? item : item?.src)))) return false;
   if (value.description !== undefined && (typeof value.description !== 'string' || value.description.length > 500)) return false;
   if (value.url !== undefined) {
     try { const u = new URL(value.url); if (u.protocol !== 'https:' || u.username || u.password) return false; }
