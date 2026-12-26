@@ -27,7 +27,7 @@ function safeImage(value: unknown): boolean {
 function safeLink(value: unknown): boolean {
   if (value === undefined || value === '') return true;
   if (typeof value !== 'string' || value.length > 2048) return false;
-  if (value.startsWith('/') && !value.startsWith('//') && !value.includes('\\\\')) return true;
+  if (value.startsWith('/') && !value.startsWith('//') && !value.includes('\\')) return true;
   try { const u = new URL(value); return u.protocol === 'https:' && !!u.hostname && !u.username && !u.password; }
   catch { return false; }
 }
