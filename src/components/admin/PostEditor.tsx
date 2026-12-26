@@ -173,7 +173,7 @@ export default function PostEditor({ filePath }: PostEditorProps) {
                     category: typeof draft.category === 'string' ? draft.category : '',
                     content: String(html),
                     draft: true,
-                    description: current.description || draft.title,
+                    description: typeof draft.description === 'string' && draft.description.trim() ? draft.description.trim() : (current.description || draft.title),
                 }));
             });
         } catch {
