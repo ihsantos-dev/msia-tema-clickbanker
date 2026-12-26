@@ -3,6 +3,34 @@ import legacyConfig from '../../../data/pluginsConfig.json';
 import { validateSession } from '../../../lib/auth';
 
 export const prerender = false;
+
+async function readJsonLimited(request: Request, maxBytes: number): Promise<any | null> {
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (declared > maxBytes) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try { return JSON.parse(new TextDecoder().decode(bytes)); } catch { return null; }
+}
+
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
 });
@@ -62,7 +90,8 @@ export const PUT: APIRoute = async ({ request, locals }) => {
   if (!await authorized(request, env)) return json({ error: 'Não autorizado.' }, 401);
   if (!env.DB) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {
-    const body = await request.json().catch(() => null) as any;
+    const body = await readJsonLimited(request, 16 * 1024) as any;
+    if (!body) return json({ error: 'Corpo JSON inválido ou maior que 16 KB.' }, 413);
     if (!valid(body?.settings)) return json({ error: 'Configurações inválidas. Credenciais privadas não são aceitas nesta rota.' }, 400);
     await env.DB.prepare("INSERT INTO app_settings(setting_key,setting_json,updated_at) VALUES('affiliates',?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) ON CONFLICT(setting_key) DO UPDATE SET setting_json=excluded.setting_json,updated_at=excluded.updated_at")
       .bind(JSON.stringify(body.settings)).run();
