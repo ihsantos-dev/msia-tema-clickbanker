@@ -31,15 +31,35 @@ function page(title: string, message: string, token?: string, status = 200) {
 
 async function readToken(request: Request): Promise<string> {
   const type = request.headers.get('content-type') || '';
-  if (type.includes('application/x-www-form-urlencoded') || type.includes('multipart/form-data')) {
-    const form = await request.formData();
-    return String(form.get('token') || '');
+  if (!type.toLowerCase().startsWith('application/x-www-form-urlencoded')) return '';
+  const declared = Number(request.headers.get('content-length') || 0);
+  if (Number.isFinite(declared) && declared > 512) return '';
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 512) {
+        await reader.cancel();
+        return '';
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
   }
-  if (type.includes('application/json')) {
-    const body = await request.json().catch(() => ({})) as { token?: unknown };
-    return typeof body.token === 'string' ? body.token : '';
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
   }
-  return '';
+  const form = new URLSearchParams(new TextDecoder().decode(bytes));
+  return form.get('token') || '';
 }
 
 export const GET: APIRoute = async ({ request, locals }) => {
