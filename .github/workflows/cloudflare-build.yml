@@ -43,6 +43,8 @@ jobs:
         run: node --experimental-strip-types scripts/test-backup-restore-roundtrip.mjs
       - name: Test HTML sanitizer in Cloudflare Workers runtime
         run: node scripts/test-html-sanitizer.mjs
+      - name: Test public market trends feed parser
+        run: npm run test:market-trends
       - name: Test Workers AI generation rate limit
         run: node --experimental-strip-types scripts/test-ai-generation-limit.mjs
       - name: Test signed newsletter unsubscribe tokens
