@@ -11,7 +11,8 @@
     "cf-typegen": "cf workers types",
     "cf:build": "cf build",
     "cf:dev": "cf dev",
-    "cf:deploy": "cf deploy"
+    "cf:deploy": "cf deploy",
+    "test:unsubscribe": "node --experimental-strip-types scripts/test-unsubscribe-token.mjs"
   },
   "dependencies": {
     "fast-xml-parser": "^5.5.9",
