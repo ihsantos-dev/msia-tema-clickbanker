@@ -19,6 +19,12 @@ Atualizado após a integração da migração à `main` em 27/12/2026.
 
 Não há conexão operacional com a conta Cloudflare disponível nesta sessão. Portanto, não foi possível confirmar o Worker, o estado atual do D1, a existência dos secrets ou as cotas AI diretamente na conta. Um registro anterior indicava D1 criado e vazio e Worker ainda não publicado; isso precisa ser reconfirmado antes de qualquer ação remota.
 
+## Controle de envios automáticos de e-mail
+
+O Cron de sequências fica **desativado por padrão**. A ausência da variável `ENABLE_EMAIL_SEQUENCES` equivale a `false`. Só defina `ENABLE_EMAIL_SEQUENCES=true` no Worker depois de aprovar expressamente o início dos envios, validar remetente/domínio na Brevo, revisar as sequências e confirmar a lista de assinantes ativos e descadastrados. A chave `BREVO_API_KEY` sozinha não inicia envios automáticos.
+
+O endpoint manual de envio administrativo continua exigindo sessão válida e ação explícita no painel.
+
 ## Variáveis e bindings
 
 | Tipo | Nome | Obrigatoriedade / observação |
