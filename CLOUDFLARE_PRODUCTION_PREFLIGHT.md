@@ -11,7 +11,7 @@ Atualizado após a integração da migração à `main` em 27/12/2026.
 - Configuração tipada em `cloudflare.config.ts`; Worker planejado: `clickbanker`.
 - URL planejada (ainda não confirmada como ativa): `https://clickbanker.ihsantosbitcoin.workers.dev`.
 - D1 esperado: `clickbanker-db`, ID `49dfbd55-83d5-4e9c-b855-5369f89fb0cb`.
-- Migrations versionadas: `0001_initial.sql` até `0005_ai_generation_rate_limit.sql`.
+- Migrations versionadas: `0001_initial.sql` até `0006_rate_limit_retention.sql`.
 - R2 não é usado: uploads estão desativados, mídia legada `/media/*` não é servida; imagens devem ser HTTPS externas ou assets em `/public`.
 - Nenhuma migration remota, importação real, alteração de DNS ou publicação foi executada nesta etapa.
 
@@ -21,7 +21,7 @@ Não há conexão operacional com a conta Cloudflare disponível nesta sessão. 
 
 ## Proteção de uso da IA
 
-Todos os quatro recursos que chamam Workers AI no painel — geração de rascunhos, Assistente SEO, Radar de Oportunidades e comparação de produtos — compartilham o mesmo limite de **3 tentativas por hora** para o administrador. O contador atômico fica no D1; tentativas também contam quando o provedor falha, evitando ciclos de repetição que consumam a franquia. A migration `0005_ai_generation_rate_limit.sql` cria a tabela de controle; backups D1-only não incluem esse contador operacional. Os endpoints de IA retornam HTTP 429 (`AI_GENERATION_RATE_LIMITED`) ao atingir o limite e exigem D1 configurado.
+Todos os quatro recursos que chamam Workers AI no painel — geração de rascunhos, Assistente SEO, Radar de Oportunidades e comparação de produtos — compartilham o mesmo limite de **3 tentativas por hora** para o administrador. O contador atômico fica no D1; tentativas também contam quando o provedor falha, evitando ciclos de repetição que consumam a franquia. A migration `0005_ai_generation_rate_limit.sql` cria a tabela de controle; backups D1-only não incluem esse contador operacional. A migration `0006_rate_limit_retention.sql` adiciona índices para limpeza de hashes de IP e os endpoints de inscrição/login removem contadores com mais de 24 horas. Os endpoints de IA retornam HTTP 429 (`AI_GENERATION_RATE_LIMITED`) ao atingir o limite e exigem D1 configurado.
 
 ## Descadastro e envios automáticos de e-mail
 
@@ -68,7 +68,7 @@ Confirmar a conta correta, o nome/ID do D1 e o histórico de migrations. Não ex
 
 - Fazer backup/exportação do D1 remoto antes de qualquer alteração.
 - Confirmar se o banco está realmente vazio; não deduzir isso apenas do painel ou de arquivos JSON.
-- Revisar as cinco migrations e a ordem de aplicação.
+- Revisar as seis migrations e a ordem de aplicação.
 - Se houver dados, interromper e planejar reconciliação/backup; não sobrescrever nem importar automaticamente.
 
 A aplicação remota das migrations altera o banco e deve ocorrer em etapa separada, após conferência e backup:
