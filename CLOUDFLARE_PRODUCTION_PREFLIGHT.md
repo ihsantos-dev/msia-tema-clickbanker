@@ -1,6 +1,6 @@
 # Pré-produção Cloudflare — ClickBanker
 
-Atualizado após a integração da migração à `main` em 27/12/2026.
+Atualizado em 27/12/2026 após a aplicação remota das migrations 0001–0006.
 
 ## Estado confirmado no repositório
 
@@ -13,7 +13,8 @@ Atualizado após a integração da migração à `main` em 27/12/2026.
 - D1 esperado: `clickbanker-db`, ID `49dfbd55-83d5-4e9c-b855-5369f89fb0cb`.
 - Migrations versionadas: `0001_initial.sql` até `0006_rate_limit_retention.sql`.
 - R2 não é usado: uploads estão desativados, mídia legada `/media/*` não é servida; imagens devem ser HTTPS externas ou assets em `/public`.
-- Nenhuma migration remota, importação real, alteração de DNS ou publicação foi executada nesta etapa.
+- As seis migrations remotas foram aplicadas com sucesso em 27/12/2026 pela execução GitHub Actions [#52110723272](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52110723272); a etapa final de verificação concluiu sem migrations pendentes.
+- Antes da aplicação, o painel D1 mostrava zero tabelas, zero armazenamento e nenhuma linha gravada; portanto, não havia dados da aplicação preexistentes para exportar. Isso não deve ser interpretado como um backup.
 
 ## Pipeline de publicação ainda não configurado
 
@@ -27,7 +28,7 @@ Antes de habilitar o workflow:
 1. Criar um API Token Cloudflare restrito à conta e permissões mínimas necessárias para publicar Workers e acessar o D1 conforme o CLI exigir.
 2. Salvar o token e o Account ID como GitHub Actions secrets com os nomes exatos acima; nunca commitar ou enviar valores pelo chat.
 3. No Worker, configurar `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET` (32 bytes ou mais) e `CRON_SECRET` diretamente no Cloudflare.
-4. Conferir e fazer backup do D1, aplicar manualmente as migrations em ordem e confirmar o histórico antes de marcar a confirmação do workflow.
+4. As migrations 0001–0006 já estão aplicadas e verificadas. Para qualquer migration futura, conferir o estado atual, fazer backup e revisar o SQL antes de executar.
 5. Manter `ENABLE_EMAIL_SEQUENCES` ausente ou `false`.
 
 O primeiro disparo deve ser feito somente após concluir esses passos. Um deploy bem-sucedido publica o Worker, mas não substitui testes funcionais de produção nem autoriza envios automáticos de e-mail.
@@ -133,8 +134,9 @@ Antes de produção, testar:
 ## Bloqueios antes de publicar
 
 - [ ] Conta Cloudflare e Worker de destino reconfirmados.
-- [ ] Estado e backup do D1 remoto confirmados.
-- [ ] Migrations aplicadas conscientemente e verificadas (somente após backup).
+- [x] Estado inicial do D1 confirmado vazio antes das migrations.
+- [x] Migrations 0001–0006 aplicadas e verificadas na execução #3.
+- [ ] Backup exportável configurado para alterações futuras com dados reais.
 - [ ] Secrets obrigatórios criados no Worker correto.
 - [ ] Cotas AI verificadas e teste funcional concluído.
 - [ ] Integrações opcionais revisadas (Brevo, Amazon PA-API, Search Console).
