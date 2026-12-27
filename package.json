@@ -13,7 +13,8 @@
     "cf:dev": "cf dev",
     "cf:deploy": "cf deploy",
     "test:unsubscribe": "node --experimental-strip-types scripts/test-unsubscribe-token.mjs",
-    "test:rate-limit-retention": "node --experimental-strip-types scripts/test-rate-limit-retention.mjs"
+    "test:rate-limit-retention": "node --experimental-strip-types scripts/test-rate-limit-retention.mjs",
+    "test:market-trends": "node --experimental-strip-types scripts/test-market-trends.mjs"
   },
   "dependencies": {
     "fast-xml-parser": "^5.5.9",
