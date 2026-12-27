@@ -15,6 +15,10 @@ Atualizado após a integração da migração à `main` em 27/12/2026.
 - R2 não é usado: uploads estão desativados, mídia legada `/media/*` não é servida; imagens devem ser HTTPS externas ou assets em `/public`.
 - Nenhuma migration remota, importação real, alteração de DNS ou publicação foi executada nesta etapa.
 
+## Pipeline de publicação ainda não configurado
+
+Os workflows atualmente presentes em `.github/workflows/` executam validação, testes, build e `cf deploy --dry-run --prebuilt`. Não existe workflow de publicação real (`cf deploy`) na `main`. Portanto, CI verde **não significa que o Worker foi publicado**. O painel administrativo agora deve apresentar o deploy como não configurado até existir um fluxo de publicação protegido, com secrets e ambiente Cloudflare confirmados.
+
 ## Estado externo ainda não verificado nesta sessão
 
 Não há conexão operacional com a conta Cloudflare disponível nesta sessão. Portanto, não foi possível confirmar o Worker, o estado atual do D1, a existência dos secrets ou as cotas AI diretamente na conta. Um registro anterior indicava D1 criado e vazio e Worker ainda não publicado; isso precisa ser reconfirmado antes de qualquer ação remota.

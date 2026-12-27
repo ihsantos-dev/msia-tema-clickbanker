@@ -16,13 +16,13 @@ export const GET: APIRoute = async ({ request, locals }) => {
   if (!await validateSession(getCookie(request, 'admin_session'), env.ADMIN_SESSION_SECRET)) {
     return json({ error: 'Não autorizado.' }, 401);
   }
-  // O deploy é executado pelo pipeline de CI/CD do GitHub Actions, não por Deploy Hook da Vercel.
+  // Os workflows atuais validam e compilam, mas não publicam o Worker.
   return json({
     hookConfigured: false,
-    pendingCommits: 0,
+    pendingCommits: null,
     building: false,
-    deploymentProvider: 'github-actions',
-    message: 'O deploy do Cloudflare Workers é controlado pelo pipeline do GitHub Actions.',
+    deploymentProvider: 'not-configured',
+    message: 'Nenhum fluxo de publicação está configurado. A integração atual executa apenas validações e builds sem deploy.',
   });
 };
 
@@ -32,7 +32,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     return json({ error: 'Não autorizado.' }, 401);
   }
   return json({
-    error: 'Deploy manual pela Vercel foi removido. O ClickBanker usa o pipeline do GitHub Actions para Cloudflare Workers.',
-    code: 'USE_GITHUB_ACTIONS',
+    error: 'A publicação do Cloudflare Worker ainda não está configurada. Os workflows atuais não fazem deploy.',
+    code: 'DEPLOY_NOT_CONFIGURED',
   }, 410);
 };
