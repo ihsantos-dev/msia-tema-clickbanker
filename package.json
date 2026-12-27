@@ -12,7 +12,8 @@
     "cf:build": "cf build",
     "cf:dev": "cf dev",
     "cf:deploy": "cf deploy",
-    "test:unsubscribe": "node --experimental-strip-types scripts/test-unsubscribe-token.mjs"
+    "test:unsubscribe": "node --experimental-strip-types scripts/test-unsubscribe-token.mjs",
+    "test:rate-limit-retention": "node --experimental-strip-types scripts/test-rate-limit-retention.mjs"
   },
   "dependencies": {
     "fast-xml-parser": "^5.5.9",
