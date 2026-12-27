@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../lib/auth';
+import { consumeAiGenerationSlot } from '../../../../lib/aiGenerationLimit';
 
 export const prerender = false;
 
@@ -77,6 +78,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
       } catch { return []; }
     });
     if (products.length !== slugs.length) return json({ error: 'Um ou mais produtos não existem ou estão inativos. Atualize a lista e tente novamente.' }, 409);
+
+    const quota = await consumeAiGenerationSlot(env.DB);
+    if (!quota.allowed) return json({ code: 'AI_GENERATION_RATE_LIMITED', error: 'Limite de IA atingido: são permitidas 3 gerações por hora para todo o painel administrativo.' }, 429);
 
     const model = typeof env.AI_TEXT_MODEL === 'string' && env.AI_TEXT_MODEL.trim() ? env.AI_TEXT_MODEL.trim() : '@cf/google/gemma-4-26b-a4b-it';
     const result = await env.AI.run(model, {
