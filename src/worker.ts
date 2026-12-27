@@ -1,8 +1,11 @@
-import worker from '../dist/_worker.js/index.js';
+import { handle } from '@astrojs/cloudflare/handler';
 
 type Env = {
   SITE_URL?: string;
   CRON_SECRET?: string;
+  DB: D1Database;
+  AI: Ai;
+  ASSETS: Fetcher;
 };
 
 function getCronBaseUrl(env: Env): URL {
@@ -25,14 +28,14 @@ function getCronBaseUrl(env: Env): URL {
 }
 
 export default {
-  fetch(request: Request, env: Env, ctx: ExecutionContext) {
-    return worker.fetch(request, env, ctx);
+  fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    return handle(request, env, ctx);
   },
 
-  scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+  scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
     ctx.waitUntil((async () => {
       const baseUrl = getCronBaseUrl(env);
-      const response = await worker.fetch(
+      const response = await handle(
         new Request(new URL('/api/cron/process-sequences', baseUrl), {
           method: 'GET',
           headers: { Authorization: `Bearer ${env.CRON_SECRET}` },
@@ -46,4 +49,4 @@ export default {
       }
     })());
   },
-};
+} satisfies ExportedHandler<Env>;

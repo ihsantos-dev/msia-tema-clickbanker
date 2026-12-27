@@ -1,12 +1,12 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { getCollection } from 'astro:content';
+import { getCollection, render } from 'astro:content';
 import { readData } from '../lib/readData';
 import { sanitizeHtml } from '../lib/sanitizeHtml';
 import { colorForCategory } from '../lib/categoryColors';
 import { normalizeCategories, getCategorySlug } from '../lib/categorySlug';
 
-const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+const runtimeEnv = ((Astro.locals as any).cloudflareEnv ?? {});
 let rawCategories: any = readData('categories.json', []);
 if (runtimeEnv.DB) {
   try {
@@ -45,7 +45,7 @@ const post: any = dbPost ? {
     affiliate: metadata.affiliate !== false, videoUrl: metadata.videoUrl, videoPosition: metadata.videoPosition }
 } : legacyPost;
 let Content: any = null;
-if (!dbPost && legacyPost) Content = (await legacyPost.render()).Content;
+if (!dbPost && legacyPost) Content = (await render(legacyPost)).Content;
 const data = post.data;
 
 // siteConfig já foi carregado no início da rota.

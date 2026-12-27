@@ -34,7 +34,7 @@ async function readJsonLimited(request: Request): Promise<any | null> {
 export const prerender = false;
 
 export const POST: APIRoute = async ({ request, locals }) => {
-    const env = (locals as any).runtime?.env ?? {};
+    const env = ((locals as any).cloudflareEnv ?? {});
     try {
         const cookieHeader = request.headers.get('cookie') || '';
         const cookies = Object.fromEntries(

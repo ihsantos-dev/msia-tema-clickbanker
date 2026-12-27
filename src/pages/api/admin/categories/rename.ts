@@ -1,3 +1,4 @@
+import { env as cloudflareEnv } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import legacyCategories from '../../../../data/categories.json';
 import { normalizeCategories, slugifyCategory } from '../../../../lib/categorySlug';
@@ -37,7 +38,7 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data),
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
 });
 export const POST: APIRoute = async ({ request, locals }) => {
-  const env = (locals as any).runtime?.env ?? {};
+  const env = cloudflareEnv;
   const db = env.DB;
   if (!db) return json({ error: 'Banco D1 indisponível.' }, 503);
   try {

@@ -25,7 +25,7 @@ async function readTextLimited(request: Request, maxBytes = 550_000): Promise<st
 
 export const prerender = false;
 type Env = { DB?: D1Database };
-const dbFrom = (locals: App.Locals) => (((locals as any).runtime?.env ?? {}) as Env).DB ?? null;
+const dbFrom = (locals: App.Locals) => ((((locals as any).cloudflareEnv ?? {})) as Env).DB ?? null;
 const json = (data: unknown, status=200) => new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
 const slugOk = (s:any) => typeof s==='string' && s.length<=180 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s);
 function normalize(p:any) {
