@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_preflight:
-        description: "Confirmo que D1 foi conferido, backup realizado e migrations aplicadas; configurarei os secrets do Worker assim que ele for criado."
+        description: "Confirmo que D1 foi conferido, estava vazio antes das migrations 0001–0006 e as migrations foram aplicadas e verificadas; configurarei os secrets administrativos assim que o Worker for criado."
         required: true
         type: boolean
         default: false
