@@ -13,7 +13,7 @@ type D1 = {
 };
 
 function page(title: string, message: string, token?: string, status = 200) {
-  const safeToken = token && /^[0-9]{1,12}\\.[a-f0-9]{64}$/.test(token) ? token : '';
+  const safeToken = token && /^[0-9]{1,12}\.[a-f0-9]{64}$/.test(token) ? token : '';
   const form = safeToken
     ? `<form method="post" action="/api/unsubscribe"><input type="hidden" name="token" value="${safeToken}"><button type="submit">Confirmar cancelamento</button></form>`
     : '';
