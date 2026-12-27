@@ -1,7 +1,10 @@
 ---
 export const prerender = false;
+import { getCollection } from 'astro:content';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import PostsManager from '../../../components/admin/PostsManager';
+
+const legacyPosts = await getCollection('blog');
 ---
 <AdminLayout title="Artigos" activeSection="posts">
     <PostsManager legacyPosts={legacyPosts} client:load />
