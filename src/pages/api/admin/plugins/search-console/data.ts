@@ -25,21 +25,21 @@ export const GET: APIRoute = async ({ request, locals }) => {
         );
         if (!await validateSession(cookies['admin_session'], env.ADMIN_SESSION_SECRET)) {
             return new Response(JSON.stringify({ error: 'Não autorizado.' }), {
-                status: 401, headers: { 'Content-Type': 'application/json' },
+                status: 401, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
             });
         }
 
         const url = new URL(request.url);
         const days = Math.min(90, Math.max(1, parseInt(url.searchParams.get('days') || '28')));
 
-        if (!env.DB) return new Response(JSON.stringify({ error: 'Banco D1 indisponível.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+        if (!env.DB) return new Response(JSON.stringify({ error: 'Banco D1 indisponível.' }), { status: 503, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
         if (typeof env.GSC_SERVICE_ACCOUNT_JSON !== 'string' || !env.GSC_SERVICE_ACCOUNT_JSON.trim()) {
-            return new Response(JSON.stringify({ error: 'Configure o Secret GSC_SERVICE_ACCOUNT_JSON na Cloudflare.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+            return new Response(JSON.stringify({ error: 'Configure o Secret GSC_SERVICE_ACCOUNT_JSON na Cloudflare.' }), { status: 503, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
         }
         const row = await env.DB.prepare('SELECT setting_json FROM app_settings WHERE setting_key=?').bind('search_console_settings').first();
         const settings = row?.setting_json ? JSON.parse(row.setting_json) : {};
         if (typeof settings.siteUrl !== 'string' || !settings.siteUrl.trim()) {
-            return new Response(JSON.stringify({ error: 'Informe e salve a URL da propriedade do Search Console.' }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+            return new Response(JSON.stringify({ error: 'Informe e salve a URL da propriedade do Search Console.' }), { status: 400, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
         }
         const credentials = parseServiceAccountJson(env.GSC_SERVICE_ACCOUNT_JSON);
         const siteUrl = settings.siteUrl.trim();
@@ -69,11 +69,11 @@ export const GET: APIRoute = async ({ request, locals }) => {
             queries: queryRows,
             pages: pageRows,
             period: { startDate, endDate, days },
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
     } catch (err: any) {
         return new Response(JSON.stringify({ error: err.message }), {
-            status: 500, headers: { 'Content-Type': 'application/json' },
+            status: 500, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
         });
     }
 };

@@ -45,21 +45,21 @@ export const POST: APIRoute = async ({ request, locals }) => {
         );
         if (!await validateSession(cookies['admin_session'], env.ADMIN_SESSION_SECRET)) {
             return new Response(JSON.stringify({ success: false, message: 'Não autorizado.' }), {
-                status: 401, headers: { 'Content-Type': 'application/json' },
+                status: 401, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
             });
         }
 
         const body = await readJsonLimited(request);
-        if (!body) return new Response(JSON.stringify({ success: false, message: 'Corpo JSON inválido ou maior que 4 KB.' }), { status: 413, headers: { 'Content-Type': 'application/json' } });
+        if (!body) return new Response(JSON.stringify({ success: false, message: 'Corpo JSON inválido ou maior que 4 KB.' }), { status: 413, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
         const { siteUrl } = body;
         if (typeof env.GSC_SERVICE_ACCOUNT_JSON !== 'string' || !env.GSC_SERVICE_ACCOUNT_JSON.trim()) {
             return new Response(JSON.stringify({ success: false, message: 'Configure o Secret GSC_SERVICE_ACCOUNT_JSON na Cloudflare antes de testar.' }), {
-                status: 503, headers: { 'Content-Type': 'application/json' },
+                status: 503, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
             });
         }
         if (!siteUrl?.trim()) {
             return new Response(JSON.stringify({ success: false, message: 'Informe a URL do site.' }), {
-                status: 400, headers: { 'Content-Type': 'application/json' },
+                status: 400, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
             });
         }
 
@@ -70,11 +70,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
         return new Response(JSON.stringify({
             success: true,
             message: `Conectado com sucesso! Nível de acesso: ${permissionLevel}.`,
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
     } catch (err: any) {
         return new Response(JSON.stringify({ success: false, message: err.message }), {
-            status: 400, headers: { 'Content-Type': 'application/json' },
+            status: 400, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
         });
     }
 };
