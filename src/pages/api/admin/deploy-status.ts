@@ -10,7 +10,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
       status: 401, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
     });
   }
-  return new Response(JSON.stringify({ state: 'idle', provider: 'github-actions' }), {
+  return new Response(JSON.stringify({ state: 'not-configured', provider: 'none' }), {
     status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
   });
 };
