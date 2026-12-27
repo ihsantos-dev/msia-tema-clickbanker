@@ -45,6 +45,8 @@ jobs:
         run: node scripts/test-html-sanitizer.mjs
       - name: Test Workers AI generation rate limit
         run: node --experimental-strip-types scripts/test-ai-generation-limit.mjs
+      - name: Test signed newsletter unsubscribe tokens
+        run: node --experimental-strip-types scripts/test-unsubscribe-token.mjs
       - name: Build Cloudflare Worker without deploying
         run: npx --no-install cf build
       - name: Validate Build Output without uploading
