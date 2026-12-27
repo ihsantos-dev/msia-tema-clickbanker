@@ -130,7 +130,7 @@ export const POST: APIRoute = async ({ locals, request }) => {
     const manifest = JSON.parse(await manifestFile.async('string'));
     if (manifest?.version !== 4) return json({ error: 'Somente backups D1-only v4 são aceitos. Backups antigos v2/v3 que incluem mídia R2 precisam ser convertidos em ambiente compatível antes da restauração.' }, 410);
 
-    if (manifest?.version !== 4 || manifest.schemaVersion !== '0004_admin_login_rate_limit') return json({ error: 'Versão de backup ou esquema D1 não suportado.' }, 400);
+    if (manifest?.version !== 4 || !['0004_admin_login_rate_limit', '0005_ai_generation_rate_limit'].includes(manifest.schemaVersion)) return json({ error: 'Versão de backup ou esquema D1 não suportado.' }, 400);
     if (typeof manifest.databaseSha256 !== 'string' || await sha256(new TextEncoder().encode(JSON.stringify(manifest.database))) !== manifest.databaseSha256) {
       return json({ error: 'A verificação SHA-256 dos dados D1 falhou. O backup pode estar corrompido.' }, 400);
     }
