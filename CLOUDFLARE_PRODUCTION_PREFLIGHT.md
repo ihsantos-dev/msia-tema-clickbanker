@@ -19,6 +19,19 @@ Atualizado após a integração da migração à `main` em 27/12/2026.
 
 Os workflows atualmente presentes em `.github/workflows/` executam validação, testes, build e `cf deploy --dry-run --prebuilt`. Não existe workflow de publicação real (`cf deploy`) na `main`. Portanto, CI verde **não significa que o Worker foi publicado**. O painel administrativo agora deve apresentar o deploy como não configurado até existir um fluxo de publicação protegido, com secrets e ambiente Cloudflare confirmados.
 
+## Workflow de publicação manual protegido
+
+O workflow `.github/workflows/cloudflare-deploy.yml` publica somente quando iniciado manualmente em GitHub Actions e quando o operador marca a confirmação de pré-requisitos. Ele exige os GitHub Actions secrets `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`, executa build e dry-run antes de `cf deploy --prebuilt`. O workflow **não aplica migrations D1** e não cria os secrets de runtime do Worker.
+
+Antes de habilitar o workflow:
+1. Criar um API Token Cloudflare restrito à conta e permissões mínimas necessárias para publicar Workers e acessar o D1 conforme o CLI exigir.
+2. Salvar o token e o Account ID como GitHub Actions secrets com os nomes exatos acima; nunca commitar ou enviar valores pelo chat.
+3. No Worker, configurar `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET` (32 bytes ou mais) e `CRON_SECRET` diretamente no Cloudflare.
+4. Conferir e fazer backup do D1, aplicar manualmente as migrations em ordem e confirmar o histórico antes de marcar a confirmação do workflow.
+5. Manter `ENABLE_EMAIL_SEQUENCES` ausente ou `false`.
+
+O primeiro disparo deve ser feito somente após concluir esses passos. Um deploy bem-sucedido publica o Worker, mas não substitui testes funcionais de produção nem autoriza envios automáticos de e-mail.
+
 ## Estado externo ainda não verificado nesta sessão
 
 Não há conexão operacional com a conta Cloudflare disponível nesta sessão. Portanto, não foi possível confirmar o Worker, o estado atual do D1, a existência dos secrets ou as cotas AI diretamente na conta. Um registro anterior indicava D1 criado e vazio e Worker ainda não publicado; isso precisa ser reconfirmado antes de qualquer ação remota.
