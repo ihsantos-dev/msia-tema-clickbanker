@@ -27,7 +27,7 @@ Todos os quatro recursos que chamam Workers AI no painel — geração de rascun
 
 As mensagens das sequências automáticas incluem link individual de cancelamento, assinado com HMAC-SHA256 e contendo apenas o ID do assinante. Abrir o link não altera o cadastro: a pessoa precisa confirmar o cancelamento no formulário. A confirmação marca o status como `unsubscribed` no D1, impedindo envios futuros das sequências. O token exige `ADMIN_SESSION_SECRET` com pelo menos 32 bytes e `SITE_URL` HTTPS válido. Se qualquer um desses requisitos estiver ausente ou inválido, o endpoint de processamento falha fechado antes de enviar mensagens.
 
-O envio manual administrativo é uma ação separada e não faz parte do processamento de sequências descrito acima.
+O envio manual administrativo é uma ação separada e não faz parte do processamento de sequências descrito acima. A rota de envio manual aceita um destinatário por requisição e não adiciona automaticamente o link de descadastro; portanto, deve ser usada apenas para mensagens individuais/transacionais, nunca para disparos promocionais ou campanhas em massa. Para campanhas, usar um fluxo específico que inclua opt-out e controles de consentimento.
 
 O Cron de sequências fica **desativado por padrão**. A ausência da variável `ENABLE_EMAIL_SEQUENCES` equivale a `false`. Só defina `ENABLE_EMAIL_SEQUENCES=true` no Worker depois de aprovar expressamente o início dos envios, validar remetente/domínio na Brevo, revisar as sequências e confirmar a lista de assinantes ativos e descadastrados. A chave `BREVO_API_KEY` sozinha não inicia envios automáticos.
 
