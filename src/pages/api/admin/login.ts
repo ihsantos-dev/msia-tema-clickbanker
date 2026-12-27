@@ -63,6 +63,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
         const ipHash = await hashIp(ip);
         const now = Math.floor(Date.now() / 1000);
+        // Remove hashed-IP counters older than 24 hours; the migration indexes this timestamp.
+        await env.DB.prepare('DELETE FROM admin_login_attempts WHERE window_started_at < ?').bind(now - 86400).run();
         const attempt = await env.DB.prepare(`
             INSERT INTO admin_login_attempts (ip_hash, window_started_at, attempt_count)
             VALUES (?, ?, 1)
