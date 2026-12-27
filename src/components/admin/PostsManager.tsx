@@ -58,30 +58,45 @@ export default function PostsManager({ legacyPosts = [] }: { legacyPosts?: any[]
         if (!legacyImportCount || importingLegacy) return;
         setImportingLegacy(true);
         let imported = 0, skipped = 0;
+        const failures: string[] = [];
         try {
             const existing = new Set(posts.map((p: any) => p.slug));
             for (const entry of legacyPosts) {
                 if (existing.has(entry.slug)) { skipped++; continue; }
-                const data = entry.data || {};
-                const rawBody = String(entry.body || '');
-                const html = /^\\s*</.test(rawBody.trim()) ? rawBody : String(await marked.parse(rawBody));
-                const payload = {
-                    slug: entry.slug, title: data.title || entry.slug, description: data.description || '',
-                    pubDate: data.pubDate ? new Date(data.pubDate).toISOString() : new Date().toISOString(),
-                    updatedDate: data.updatedDate ? new Date(data.updatedDate).toISOString() : null,
-                    heroImage: data.heroImage || '', category: data.category || '', author: data.author || '',
-                    draft: data.draft === true, content: html,
-                    metadata: {
-                        productSlug: data.productSlug, comparedProductSlugs: data.comparedProductSlugs || [],
-                        featuredProductSlugs: data.featuredProductSlugs || [], affiliate: data.affiliate !== false,
-                        videoUrl: data.videoUrl || '', videoPosition: data.videoPosition || 'after-hero',
-                    },
-                };
-                const response = await fetch('/api/admin/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-                if (response.ok) imported++;
-                else skipped++;
+                try {
+                    const data = entry.data || {};
+                    const rawBody = String(entry.body || '');
+                    const html = /^\\s*</.test(rawBody.trim()) ? rawBody : String(await marked.parse(rawBody));
+                    const pubDate = data.pubDate ? new Date(data.pubDate) : new Date();
+                    if (!Number.isFinite(pubDate.getTime())) throw new Error('Data de publicação inválida');
+                    const updatedDate = data.updatedDate ? new Date(data.updatedDate) : null;
+                    if (updatedDate && !Number.isFinite(updatedDate.getTime())) throw new Error('Data de atualização inválida');
+                    const payload = {
+                        slug: entry.slug, title: data.title || entry.slug, description: data.description || '',
+                        pubDate: pubDate.toISOString(),
+                        updatedDate: updatedDate ? updatedDate.toISOString() : null,
+                        heroImage: data.heroImage || '', category: data.category || '', author: data.author || '',
+                        draft: data.draft === true, content: html,
+                        metadata: {
+                            productSlug: data.productSlug, comparedProductSlugs: data.comparedProductSlugs || [],
+                            featuredProductSlugs: data.featuredProductSlugs || [], affiliate: data.affiliate !== false,
+                            videoUrl: data.videoUrl || '', videoPosition: data.videoPosition || 'after-hero',
+                        },
+                    };
+                    const response = await fetch('/api/admin/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                    const result = await response.json().catch(() => ({}));
+                    if (response.ok) imported++;
+                    else {
+                        skipped++;
+                        failures.push(`${entry.slug || 'artigo sem slug'}: ${result.error || `HTTP ${response.status}`}`);
+                    }
+                } catch (entryError: any) {
+                    skipped++;
+                    failures.push(`${entry.slug || 'artigo sem slug'}: ${entryError.message || 'erro ao preparar artigo'}`);
+                }
             }
-            triggerToast(`Importação concluída: ${imported} artigos importados; ${skipped} ignorados.`, 'success');
+            const details = failures.length ? ` Motivos: ${failures.slice(0, 3).join(' | ')}${failures.length > 3 ? ` | +${failures.length - 3} outros` : ''}` : '';
+            triggerToast(`Importação concluída: ${imported} artigos importados; ${skipped} ignorados.${details}`, imported ? 'success' : 'error');
             await fetchInitialData();
         } catch (error: any) {
             triggerToast(error.message || 'Falha ao importar artigos antigos.', 'error');
