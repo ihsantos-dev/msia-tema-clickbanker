@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, ExternalLink, RefreshCw, TrendingUp } from 'lucide-react';
+import { Activity, ExternalLink, RefreshCw, Search, TrendingUp } from 'lucide-react';
 
 type Trend = { title: string; traffic: string | null; publishedAt: string | null; url: string | null };
 type Result = { source: string; region: string; fetchedAt: string; trends: Trend[]; notice: string };
@@ -87,12 +87,12 @@ export default function MarketIntelligence() {
       <div className="grid gap-3 md:grid-cols-2">
         {result.trends.map((trend, index) => <article key={`${trend.title}-${index}`} className="rounded-xl border border-border bg-surface p-4">
           <div className="flex items-start gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-sm font-bold text-primary">{index + 1}</span><div className="min-w-0 flex-1"><h3 className="font-semibold text-ink">{trend.title}</h3>
-            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted">{trend.traffic && <span className="inline-flex items-center gap-1"><TrendingUp className="h-3.5 w-3.5" />Aproximadamente {trend.traffic} pesquisas em alta</span>}{trend.publishedAt && <span>{new Date(trend.publishedAt).toLocaleString('pt-BR')}</span>}</div>
-            {trend.url && <a href={trend.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">Explorar no Google Trends <ExternalLink className="h-3 w-3" /></a>}
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted">{trend.traffic && <span className="inline-flex items-center gap-1"><TrendingUp className="h-3.5 w-3.5" />Indicador do feed: {trend.traffic}</span>}{trend.publishedAt && <span>{new Date(trend.publishedAt).toLocaleString('pt-BR')}</span>}</div>
+            {trend.url && <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2"><a href={trend.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">Explorar no Google Trends <ExternalLink className="h-3 w-3" /></a><a href={`/admin/opportunities?niche=${encodeURIComponent(trend.title)}&region=${encodeURIComponent(result.region)}`} className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"><Search className="h-3.5 w-3.5" />Investigar oportunidade</a></div>}
           </div></div>
         </article>)}
       </div>
-      <p className="rounded-lg bg-elev p-3 text-xs leading-relaxed text-ink-muted">{result.notice} O indicador de pesquisas em alta é aproximado e não substitui métricas de volume de palavras-chave.</p>
+      <p className="rounded-lg bg-elev p-3 text-xs leading-relaxed text-ink-muted">{result.notice} O campo de tráfego é o indicador aproximado informado pelo feed, não uma medição independente de volume de palavras-chave.</p>
     </>}
   </div>;
 }
