@@ -37,7 +37,7 @@ export async function createUnsubscribeToken(id: number, secret: string): Promis
 
 export async function verifyUnsubscribeToken(token: string, secret: string): Promise<number | null> {
   if (!validSecret(secret) || typeof token !== 'string' || token.length > 120) return null;
-  const match = /^(\\d{1,12})\\.([a-f0-9]{64})$/.exec(token);
+  const match = /^(\d{1,12})\.([a-f0-9]{64})$/.exec(token);
   if (!match) return null;
   const id = Number(match[1]);
   if (!Number.isSafeInteger(id) || id <= 0) return null;
