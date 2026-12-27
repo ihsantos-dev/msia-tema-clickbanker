@@ -23,7 +23,11 @@ Não há conexão operacional com a conta Cloudflare disponível nesta sessão. 
 
 Todos os quatro recursos que chamam Workers AI no painel — geração de rascunhos, Assistente SEO, Radar de Oportunidades e comparação de produtos — compartilham o mesmo limite de **3 tentativas por hora** para o administrador. O contador atômico fica no D1; tentativas também contam quando o provedor falha, evitando ciclos de repetição que consumam a franquia. A migration `0005_ai_generation_rate_limit.sql` cria a tabela de controle; backups D1-only não incluem esse contador operacional. Os endpoints de IA retornam HTTP 429 (`AI_GENERATION_RATE_LIMITED`) ao atingir o limite e exigem D1 configurado.
 
-## Controle de envios automáticos de e-mail
+## Descadastro e envios automáticos de e-mail
+
+As mensagens das sequências automáticas incluem link individual de cancelamento, assinado com HMAC-SHA256 e contendo apenas o ID do assinante. Abrir o link não altera o cadastro: a pessoa precisa confirmar o cancelamento no formulário. A confirmação marca o status como `unsubscribed` no D1, impedindo envios futuros das sequências. O token exige `ADMIN_SESSION_SECRET` com pelo menos 32 bytes e `SITE_URL` HTTPS válido. Se qualquer um desses requisitos estiver ausente ou inválido, o endpoint de processamento falha fechado antes de enviar mensagens.
+
+O envio manual administrativo é uma ação separada e não faz parte do processamento de sequências descrito acima.
 
 O Cron de sequências fica **desativado por padrão**. A ausência da variável `ENABLE_EMAIL_SEQUENCES` equivale a `false`. Só defina `ENABLE_EMAIL_SEQUENCES=true` no Worker depois de aprovar expressamente o início dos envios, validar remetente/domínio na Brevo, revisar as sequências e confirmar a lista de assinantes ativos e descadastrados. A chave `BREVO_API_KEY` sozinha não inicia envios automáticos.
 
@@ -33,9 +37,9 @@ O endpoint manual de envio administrativo continua exigindo sessão válida e a�
 
 | Tipo | Nome | Obrigatoriedade / observação |
 |---|---|---|
-| Worker | `SITE_URL` | Configuração tipada aponta para a URL workers.dev planejada; confirmar domínio ativo após criar Worker. |
+| Worker | `SITE_URL` | Configuração tipada aponta para a URL workers.dev planejada; confirmar domínio ativo após criar Worker. Deve ser HTTPS válido para links de descadastro e Cron. |
 | Secret | `ADMIN_PASSWORD` | Obrigatório para login administrativo. |
-| Secret | `ADMIN_SESSION_SECRET` | Obrigatório; mínimo de 32 bytes aleatórios. |
+| Secret | `ADMIN_SESSION_SECRET` | Obrigatório; mínimo de 32 bytes aleatórios. Também assina e valida links individuais de descadastro. |
 | Secret | `CRON_SECRET` | Obrigatório para autorizar o endpoint de Cron. |
 | Secret | `BREVO_API_KEY` | Opcional; somente se newsletter/sequências forem habilitadas. |
 | Variable | `NEWSLETTER_SENDER_EMAIL` | Opcional; se ausente, o Cron usa o e-mail de contato configurado. |
@@ -95,6 +99,7 @@ Antes de produção, testar:
 - geração IA com falhas/timeout;
 - backup e restauração em banco descartável;
 - imagens HTTPS e assets estáticos, sem dependência de R2;
+- Fluxo de descadastro: GET apenas exibe confirmação; POST altera o status para `unsubscribed`; link inválido/alterado é rejeitado;
 - Cron com destinatário de teste e sem reativar contatos que cancelaram inscrição;
 - importador legado em modo prévia, preservando a hospedagem de origem.
 
