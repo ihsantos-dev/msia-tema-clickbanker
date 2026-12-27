@@ -2,12 +2,6 @@ name: Apply ClickBanker D1 migrations
 
 on:
   workflow_dispatch:
-    inputs:
-      confirm_empty_database:
-        description: "Confirmo que clickbanker-db foi verificado vazio (0 tabelas) e autorizo aplicar as migrations pendentes."
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -18,7 +12,7 @@ concurrency:
 
 jobs:
   migrate:
-    if: github.ref == 'refs/heads/main' && inputs.confirm_empty_database == true
+    if: github.ref == 'refs/heads/main'
     environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 20
