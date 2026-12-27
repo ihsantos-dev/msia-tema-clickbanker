@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../../lib/auth';
 import { generatePostContent, resolveOutlines } from '../../../../../plugins/ai-generator/generate';
+import { consumeAiGenerationSlot } from '../../../../../lib/aiGenerationLimit';
 
 export const prerender = false;
 
@@ -58,6 +59,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
             return json({ success: false, error: 'Não autorizado.' }, 401);
         }
         if (!env.AI) return json({ success: false, error: 'Binding Workers AI não configurado neste Worker.' }, 503);
+        if (!env.DB) return json({ success: false, error: 'Binding D1 indisponível para controle de uso da IA.' }, 503);
 
         const origin = request.headers.get('origin');
         if (origin && origin !== new URL(request.url).origin) {
@@ -98,6 +100,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
         }
         if (outlines.some(item => item.text.length > 180)) {
             return json({ success: false, error: 'Cada tópico deve ter no máximo 180 caracteres.' }, 400);
+        }
+
+        // Limite compartilhado e atômico para proteger a franquia/cota de IA.
+        // A tentativa é contabilizada mesmo se o provedor falhar, evitando retries ilimitados.
+        const usage = await consumeAiGenerationSlot(env.DB);
+        if (!usage.allowed) {
+            return json({
+                success: false,
+                error: 'Limite de geração atingido: são permitidos até 3 rascunhos por hora. Tente novamente após a renovação da janela.',
+                code: 'AI_GENERATION_RATE_LIMITED',
+                limit: usage.limit,
+            }, 429);
         }
 
         const model = typeof env.AI_TEXT_MODEL === 'string' && env.AI_TEXT_MODEL.trim()
