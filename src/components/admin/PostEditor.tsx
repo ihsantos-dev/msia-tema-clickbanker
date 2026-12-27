@@ -181,7 +181,11 @@ export default function PostEditor({ filePath }: PostEditorProps) {
                     fetch('/api/admin/editor-data?type=categories', { cache: 'no-store' }),
                     fetch('/api/admin/products', { cache: 'no-store' }),
                 ]);
-                if (authRes.ok) { const data = await authRes.json(); if (Array.isArray(data)) setAuthors(data); }
+                let loadedAuthors: any[] = [];
+                if (authRes.ok) {
+                    const data = await authRes.json();
+                    if (Array.isArray(data)) { loadedAuthors = data; setAuthors(data); }
+                }
                 if (catRes.ok) { const data = await catRes.json(); setDynamicCategories(normalizeCategories(data).map((c) => c.name)); }
                 if (prodRes.ok) { const data = await prodRes.json(); if (Array.isArray(data.products)) setAllProducts(data.products.filter((x: any) => x.active !== false)); }
 
@@ -195,7 +199,8 @@ export default function PostEditor({ filePath }: PostEditorProps) {
                     setPost({
                         title: article.title || '', slug: article.slug, description: article.description || '',
                         pubDate: formatDateForInput(article.pubDate), updatedDate: article.updatedDate ? formatDateForInput(article.updatedDate) : '',
-                        heroImage: article.heroImage || '', category: article.category || 'Geral', author: article.author || '',
+                        heroImage: article.heroImage || '', category: article.category || 'Geral',
+                        author: loadedAuthors.find((a: any) => a.id === article.author || a.name === article.author)?.name || article.author || '',
                         draft: article.draft === true, content: article.content || '',
                         productSlug: meta.productSlug || '', comparedProductSlugs: Array.isArray(meta.comparedProductSlugs) ? meta.comparedProductSlugs : [],
                         featuredProductSlugs: Array.isArray(meta.featuredProductSlugs) ? meta.featuredProductSlugs : [],
@@ -575,7 +580,14 @@ export default function PostEditor({ filePath }: PostEditorProps) {
                             <div>
                                 <label className={labelClass}>Autor</label>
                                 {authors.length > 0 ? (
-                                    <select value={post.author} onChange={e => setPost(p => ({ ...p, author: e.target.value }))} className={inputClass}>
+                                    <select
+                                        value={authors.find(a => a.id === post.author || a.name === post.author)?.id || post.author}
+                                        onChange={e => {
+                                            const selected = authors.find(a => (a.id || a.name) === e.target.value);
+                                            setPost(p => ({ ...p, author: selected?.name || e.target.value }));
+                                        }}
+                                        className={inputClass}
+                                    >
                                         <option value="">Selecionar autor...</option>
                                         {authors.map(a => <option key={a.id || a.name} value={a.id || a.name}>{a.name}</option>)}
                                     </select>
