@@ -47,6 +47,8 @@ jobs:
         run: node --experimental-strip-types scripts/test-ai-generation-limit.mjs
       - name: Test signed newsletter unsubscribe tokens
         run: node --experimental-strip-types scripts/test-unsubscribe-token.mjs
+      - name: Test rate-limit data retention
+        run: node --experimental-strip-types scripts/test-rate-limit-retention.mjs
       - name: Build Cloudflare Worker without deploying
         run: npx --no-install cf build
       - name: Validate Build Output without uploading

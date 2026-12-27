@@ -76,6 +76,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const ip = request.headers.get('cf-connecting-ip') || 'unknown';
     const ipHash = await sha256(ip);
     const now = Math.floor(Date.now() / 1000);
+    // Remove hashed-IP counters older than 24 hours; the migration indexes this timestamp.
+    await db.prepare('DELETE FROM subscribe_rate_limits WHERE window_started_at < ?').bind(now - 86400).run();
     await db.prepare(
       "INSERT INTO subscribe_rate_limits (ip_hash, window_started_at, request_count) VALUES (?, ?, 1) ON CONFLICT(ip_hash) DO UPDATE SET window_started_at = CASE WHEN excluded.window_started_at - subscribe_rate_limits.window_started_at >= 3600 THEN excluded.window_started_at ELSE subscribe_rate_limits.window_started_at END, request_count = CASE WHEN excluded.window_started_at - subscribe_rate_limits.window_started_at >= 3600 THEN 1 ELSE subscribe_rate_limits.request_count + 1 END"
     ).bind(ipHash, now).run();
