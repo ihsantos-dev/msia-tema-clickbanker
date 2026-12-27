@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { sendTransactionalEmail } from '../../../plugins/email-list/brevo-api';
 import siteConfigFallback from '../../../data/siteConfig.json';
 import { readRuntimeSetting } from '../../../lib/runtimeSettings';
+import { createUnsubscribeToken } from '../../../lib/unsubscribe';
 
 export const prerender = false;
 // Três envios por execução: no pior caso, cada chamada à Brevo espera até 15 s.
@@ -64,6 +65,13 @@ export const GET: APIRoute = async ({ request, locals }) => {
     const parsed = stored?.setting_json ? JSON.parse(stored.setting_json) : [];
     const sequences = Array.isArray(parsed) ? parsed : [];
     const apiKey = env.BREVO_API_KEY || '';
+    const sessionSecret = env.ADMIN_SESSION_SECRET;
+    const siteUrl = typeof env.SITE_URL === 'string' ? env.SITE_URL : '';
+    let unsubscribeBase: URL;
+    try { unsubscribeBase = new URL(siteUrl); } catch { return json({ processed: 0, sent: 0, failed: 0, reason: 'invalid_site_url' }, 503); }
+    if (unsubscribeBase.protocol !== 'https:' || unsubscribeBase.username || unsubscribeBase.password || typeof sessionSecret !== 'string' || new TextEncoder().encode(sessionSecret).byteLength < 32) {
+      return json({ processed: 0, sent: 0, failed: 0, reason: 'unsubscribe_not_configured' }, 503);
+    }
     if (!sequences.length) return json({ processed: 0, sent: 0, failed: 0, reason: 'no_sequences' });
     if (!apiKey) return json({ processed: 0, sent: 0, failed: 0, reason: 'no_api_key' });
 
@@ -143,8 +151,12 @@ export const GET: APIRoute = async ({ request, locals }) => {
         const htmlContent = String(sequence.body || '').split('\n')
           .map(line => `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')}</p>`).join('');
         const idempotencyKey = await sequenceIdempotencyKey(sub.id, sequenceKey);
+        const unsubscribeToken = await createUnsubscribeToken(sub.id, sessionSecret);
+        const unsubscribeUrl = new URL('/api/unsubscribe', unsubscribeBase);
+        unsubscribeUrl.searchParams.set('token', unsubscribeToken);
+        const emailHtml = `${htmlContent}<hr><p style="font-size:12px;color:#666">Você está recebendo esta mensagem porque se inscreveu na newsletter. <a href="${unsubscribeUrl.toString()}">Cancelar inscrição</a>.</p>`;
         const result = await sendTransactionalEmail(
-          apiKey, sub.email, String(sequence.subject || ''), htmlContent, senderEmail, senderName, idempotencyKey,
+          apiKey, sub.email, String(sequence.subject || ''), emailHtml, senderEmail, senderName, idempotencyKey,
         );
 
         await db.prepare(
