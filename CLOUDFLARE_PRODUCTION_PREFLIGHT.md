@@ -11,13 +11,17 @@ Atualizado após a integração da migração à `main` em 27/12/2026.
 - Configuração tipada em `cloudflare.config.ts`; Worker planejado: `clickbanker`.
 - URL planejada (ainda não confirmada como ativa): `https://clickbanker.ihsantosbitcoin.workers.dev`.
 - D1 esperado: `clickbanker-db`, ID `49dfbd55-83d5-4e9c-b855-5369f89fb0cb`.
-- Migrations versionadas: `0001_initial.sql` até `0004_admin_login_rate_limit.sql`.
+- Migrations versionadas: `0001_initial.sql` até `0005_ai_generation_rate_limit.sql`.
 - R2 não é usado: uploads estão desativados, mídia legada `/media/*` não é servida; imagens devem ser HTTPS externas ou assets em `/public`.
 - Nenhuma migration remota, importação real, alteração de DNS ou publicação foi executada nesta etapa.
 
 ## Estado externo ainda não verificado nesta sessão
 
 Não há conexão operacional com a conta Cloudflare disponível nesta sessão. Portanto, não foi possível confirmar o Worker, o estado atual do D1, a existência dos secrets ou as cotas AI diretamente na conta. Um registro anterior indicava D1 criado e vazio e Worker ainda não publicado; isso precisa ser reconfirmado antes de qualquer ação remota.
+
+## Proteção de uso da IA
+
+O endpoint de geração de rascunhos exige D1 e limita o administrador a **3 gerações por hora**, com contador atômico compartilhado. As tentativas também contam quando o provedor falha, evitando ciclos de repetição que consumam a franquia. A migration `0005_ai_generation_rate_limit.sql` cria a tabela de controle; backups D1-only não incluem esse contador operacional.
 
 ## Controle de envios automáticos de e-mail
 
@@ -60,7 +64,7 @@ Confirmar a conta correta, o nome/ID do D1 e o histórico de migrations. Não ex
 
 - Fazer backup/exportação do D1 remoto antes de qualquer alteração.
 - Confirmar se o banco está realmente vazio; não deduzir isso apenas do painel ou de arquivos JSON.
-- Revisar as quatro migrations e a ordem de aplicação.
+- Revisar as cinco migrations e a ordem de aplicação.
 - Se houver dados, interromper e planejar reconciliação/backup; não sobrescrever nem importar automaticamente.
 
 A aplicação remota das migrations altera o banco e deve ocorrer em etapa separada, após conferência e backup:
