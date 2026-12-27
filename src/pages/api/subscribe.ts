@@ -51,6 +51,20 @@ async function sha256(value: string) {
   return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+async function syncBrevoContact(env: any, locals: App.Locals, email: string, name: string): Promise<boolean | null> {
+  const brevoKey = env.BREVO_API_KEY;
+  if (typeof brevoKey !== 'string' || !brevoKey.trim()) return null;
+  const emailListSettings = await readRuntimeSetting<any>(locals, 'emailList', (pluginsConfig as any)?.emailList || {});
+  const listId = Number(env.BREVO_LIST_ID || emailListSettings?.brevoListId);
+  if (!Number.isInteger(listId) || listId <= 0) return null;
+  try {
+    const result = await addContact(brevoKey, email, listId, name || undefined);
+    return result.success;
+  } catch {
+    return false;
+  }
+}
+
 export const POST: APIRoute = async ({ request, locals }) => {
   const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
     status,
@@ -95,25 +109,33 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     if (!inserted.meta?.changes) {
       const existing = await db.prepare(
-        'SELECT status FROM subscribers WHERE email = ?'
-      ).bind(email).first<{ status: string }>();
+        'SELECT status, name FROM subscribers WHERE email = ?'
+      ).bind(email).first<{ status: string; name: string }>();
       if (existing?.status === 'unsubscribed') {
         return json({
           success: false,
           message: 'Este endereço cancelou a inscrição anteriormente e não foi reativado automaticamente.',
         }, 409);
       }
-      return json({ success: true, message: 'Você já está inscrito!' });
+      if (!existing) return json({ error: 'Não foi possível confirmar a inscrição.' }, 500);
+
+      // Repetir o cadastro também tenta recuperar uma sincronização anterior que falhou.
+      const brevoSync = await syncBrevoContact(env, locals, email, name || existing.name || '');
+      return json({
+        success: true,
+        message: brevoSync === false
+          ? 'Você já está inscrito. A sincronização com a lista de e-mail ainda não foi concluída; tente novamente mais tarde.'
+          : 'Você já está inscrito!',
+      });
     }
 
-    const brevoKey = env.BREVO_API_KEY;
-    const emailListSettings = await readRuntimeSetting<any>(locals, 'emailList', (pluginsConfig as any)?.emailList || {});
-    const listId = Number(env.BREVO_LIST_ID || emailListSettings?.brevoListId);
-    if (brevoKey && Number.isInteger(listId) && listId > 0) {
-      await addContact(brevoKey, email, listId, name || undefined).catch(() => null);
-    }
-
-    return json({ success: true, message: 'Inscrito com sucesso!' });
+    const brevoSync = await syncBrevoContact(env, locals, email, name);
+    return json({
+      success: true,
+      message: brevoSync === false
+        ? 'Inscrição recebida. A sincronização com a lista de e-mail ainda não foi concluída; tente novamente mais tarde.'
+        : 'Inscrito com sucesso!',
+    });
   } catch (error) {
     if (error instanceof RangeError) return json({ error: 'Requisição muito grande.' }, 413);
     return json({ error: 'Não foi possível concluir a inscrição.' }, 500);
