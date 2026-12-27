@@ -21,7 +21,7 @@ Não há conexão operacional com a conta Cloudflare disponível nesta sessão. 
 
 ## Proteção de uso da IA
 
-O endpoint de geração de rascunhos exige D1 e limita o administrador a **3 gerações por hora**, com contador atômico compartilhado. As tentativas também contam quando o provedor falha, evitando ciclos de repetição que consumam a franquia. A migration `0005_ai_generation_rate_limit.sql` cria a tabela de controle; backups D1-only não incluem esse contador operacional.
+Todos os três recursos que chamam Workers AI no painel — geração de rascunhos, Assistente SEO e Radar de Oportunidades — compartilham o mesmo limite de **3 tentativas por hora** para o administrador. O contador atômico fica no D1; tentativas também contam quando o provedor falha, evitando ciclos de repetição que consumam a franquia. A migration `0005_ai_generation_rate_limit.sql` cria a tabela de controle; backups D1-only não incluem esse contador operacional. Os endpoints de IA retornam HTTP 429 (`AI_GENERATION_RATE_LIMITED`) ao atingir o limite e exigem D1 configurado.
 
 ## Controle de envios automáticos de e-mail
 
