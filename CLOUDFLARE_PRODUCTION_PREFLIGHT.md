@@ -17,7 +17,7 @@ Atualizado após a integração da migração à `main` em 27/12/2026.
 
 ## Pipeline de publicação ainda não configurado
 
-Os workflows atualmente presentes em `.github/workflows/` executam validação, testes, build e `cf deploy --dry-run --prebuilt`. Não existe workflow de publicação real (`cf deploy`) na `main`. Portanto, CI verde **não significa que o Worker foi publicado**. O painel administrativo agora deve apresentar o deploy como não configurado até existir um fluxo de publicação protegido, com secrets e ambiente Cloudflare confirmados.
+Os workflows de validação executam testes, build e `cf deploy --dry-run --prebuilt`. A `main` agora também contém um workflow de publicação real, mas ele é manual e depende de secrets e pré-requisitos Cloudflare configurados. Portanto, CI verde **não significa que o Worker foi publicado**.
 
 ## Workflow de publicação manual protegido
 
