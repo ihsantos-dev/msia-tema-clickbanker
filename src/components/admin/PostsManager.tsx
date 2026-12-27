@@ -8,8 +8,8 @@ import { marked } from 'marked';
 const getLegacySlug = (entry: any) => {
     const data = entry?.data || {};
     const source = entry?.slug || data.slug || entry?.id || data.title || entry?.title || '';
-    const filename = String(source).replace(/\\.[^.\\/]+$/, '').split('/').filter(Boolean).pop() || '';
-    return filename.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase()
+    const filename = String(source).replace(/\.[^./]+$/, '').split('/').filter(Boolean).pop() || '';
+    return filename.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
         .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/-+/g, '-');
 };
 
