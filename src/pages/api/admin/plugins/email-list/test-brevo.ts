@@ -1,42 +1,23 @@
-/**
- * api/admin/plugins/email-list/test-brevo.ts
- *
- * POST — Testa conexão com Brevo usando a API Key fornecida
- */
-
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../../lib/auth';
 import { testConnection } from '../../../../../plugins/email-list/brevo-api';
 
 export const prerender = false;
 
-export const POST: APIRoute = async ({ request }) => {
-    const json = (data: any, status = 200) =>
-        new Response(JSON.stringify(data), {
-            status,
-            headers: { 'Content-Type': 'application/json' },
-        });
-
-    try {
-        const cookieHeader = request.headers.get('cookie') || '';
-        const cookies = Object.fromEntries(
-            cookieHeader.split(';').map(c => {
-                const [k, ...v] = c.trim().split('=');
-                return [k, decodeURIComponent(v.join('='))];
-            })
-        );
-        if (!await validateSession(cookies['admin_session'])) {
-            return json({ success: false, message: 'Não autorizado.' }, 401);
-        }
-
-        const { apiKey } = await request.json();
-        if (!apiKey?.trim()) {
-            return json({ success: false, message: 'Informe a API Key do Brevo.' }, 400);
-        }
-
-        const result = await testConnection(apiKey.trim());
-        return json(result, result.success ? 200 : 400);
-    } catch (err: any) {
-        return json({ success: false, message: err.message }, 500);
-    }
+export const POST: APIRoute = async ({ request, locals }) => {
+  const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
+  const env = (locals as any).runtime?.env ?? {};
+  const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
+    .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
+  if (!await validateSession(cookie, env.ADMIN_SECRET)) {
+    return json({ success: false, message: 'Não autorizado.' }, 401);
+  }
+  if (!env.BREVO_API_KEY) {
+    return json({ success: false, message: 'Configure o Secret BREVO_API_KEY no Worker.' }, 503);
+  }
+  const result = await testConnection(env.BREVO_API_KEY);
+  return json(result, result.success ? 200 : 400);
 };

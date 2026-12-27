@@ -1,39 +1,47 @@
-/**
- * api/admin/plugins/email-list/leads.ts
- *
- * GET — Retorna todos os subscribers de subscribers.json
- */
-
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../../lib/auth';
-import { readFileFromRepo } from '../../../../../plugins/_server';
 
 export const prerender = false;
 
-export const GET: APIRoute = async ({ request }) => {
-    const json = (data: any, status = 200) =>
-        new Response(JSON.stringify(data), {
-            status,
-            headers: { 'Content-Type': 'application/json' },
-        });
+type D1 = {
+  prepare(sql: string): {
+    bind(...values: unknown[]): {
+      all<T = unknown>(): Promise<{ results?: T[] }>;
+    };
+  };
+};
 
-    try {
-        const cookieHeader = request.headers.get('cookie') || '';
-        const cookies = Object.fromEntries(
-            cookieHeader.split(';').map(c => {
-                const [k, ...v] = c.trim().split('=');
-                return [k, decodeURIComponent(v.join('='))];
-            })
-        );
-        if (!await validateSession(cookies['admin_session'])) {
-            return json({ error: 'Não autorizado.' }, 401);
-        }
+export const GET: APIRoute = async ({ request, locals }) => {
+  const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
 
-        const raw = await readFileFromRepo('src/data/subscribers.json');
-        const subscribers = raw ? JSON.parse(raw) : [];
+  const env = (locals as any).runtime?.env ?? {};
+  if (!await validateSession(
+    request.headers.get('cookie')?.split(';').map(v => v.trim()).find(v => v.startsWith('admin_session='))?.slice('admin_session='.length),
+    env.ADMIN_SECRET,
+  )) return json({ error: 'Não autorizado.' }, 401);
 
-        return json({ subscribers });
-    } catch (err: any) {
-        return json({ error: err.message }, 500);
-    }
+  const db = env.DB as D1 | undefined;
+  if (!db) return json({ error: 'Banco D1 indisponível.' }, 503);
+
+  try {
+    const result = await db.prepare(
+      "SELECT email, name, subscribed_at AS subscribedAt, source, tags_json FROM subscribers WHERE status = 'active' ORDER BY subscribed_at DESC"
+    ).bind().all<{
+      email: string; name: string; subscribedAt: string; source: string; tags_json: string;
+    }>();
+
+    const subscribers = (result.results ?? []).map(row => ({
+      email: row.email,
+      name: row.name,
+      subscribedAt: row.subscribedAt,
+      source: row.source,
+      tags: (() => { try { return JSON.parse(row.tags_json || '[]'); } catch { return []; } })(),
+    }));
+    return json({ subscribers });
+  } catch {
+    return json({ error: 'Não foi possível consultar os inscritos no D1.' }, 500);
+  }
 };

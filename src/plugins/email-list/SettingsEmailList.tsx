@@ -9,7 +9,7 @@
 
 import { useState, useEffect } from 'react';
 import {
-    Save, Loader2, AlertCircle, CheckCircle, Eye, EyeOff,
+    Save, Loader2, AlertCircle, CheckCircle,
     Mail, Clock, ArrowDown, ToggleLeft, ToggleRight, PanelRight, FileText
 } from 'lucide-react';
 import { githubApi } from '../../lib/adminApi';
@@ -18,7 +18,6 @@ import { triggerToast } from '../../components/admin/CmsToaster';
 const CONFIG_PATH = 'src/data/pluginsConfig.json';
 
 export default function SettingsEmailList() {
-    const [brevoApiKey, setBrevoApiKey] = useState('');
     const [brevoListId, setBrevoListId] = useState('');
     const [popupEnabled, setPopupEnabled] = useState(false);
     const [headline, setHeadline] = useState('Não perca nenhum artigo!');
@@ -35,7 +34,6 @@ export default function SettingsEmailList() {
     const [inlineSubheadline, setInlineSubheadline] = useState('Receba artigos como este direto no seu e-mail.');
     const [inlinePosition, setInlinePosition] = useState(3);
 
-    const [showApiKey, setShowApiKey] = useState(false);
     const [fileSha, setFileSha] = useState('');
     const [fullConfig, setFullConfig] = useState<any>(null);
     const [loading, setLoading] = useState(true);
@@ -52,7 +50,6 @@ export default function SettingsEmailList() {
                 setFullConfig(config);
                 setFileSha(data.sha);
                 const el = config?.emailList ?? {};
-                setBrevoApiKey(el.brevoApiKey ?? '');
                 setBrevoListId(el.brevoListId ?? '');
                 const popup = el.popup ?? {};
                 setPopupEnabled(popup.enabled ?? false);
@@ -82,7 +79,6 @@ export default function SettingsEmailList() {
             const updated = {
                 ...fullConfig,
                 emailList: {
-                    brevoApiKey: brevoApiKey.trim(),
                     brevoListId: brevoListId.trim(),
                     popup: {
                         enabled: popupEnabled,
@@ -125,16 +121,11 @@ export default function SettingsEmailList() {
     };
 
     const handleTestBrevo = async () => {
-        if (!brevoApiKey.trim()) {
-            setTestResult({ ok: false, message: 'Informe a API Key do Brevo antes de testar.' });
-            return;
-        }
         setTesting(true); setTestResult(null);
         try {
             const res = await fetch('/api/admin/plugins/email-list/test-brevo', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ apiKey: brevoApiKey.trim() }),
             });
             const data = await res.json();
             setTestResult({ ok: data.success, message: data.message });
@@ -173,28 +164,9 @@ export default function SettingsEmailList() {
                 </div>
 
                 <div className="space-y-4">
-                    {/* API Key */}
-                    <div>
-                        <label className={labelClass}>API Key</label>
-                        <div className="relative">
-                            <input
-                                type={showApiKey ? 'text' : 'password'}
-                                value={brevoApiKey}
-                                onChange={e => { setBrevoApiKey(e.target.value); setTestResult(null); }}
-                                placeholder="xkeysib-..."
-                                className={`${inputClass} pr-10 font-mono text-xs`}
-                            />
-                            <button
-                                type="button"
-                                onClick={() => setShowApiKey(v => !v)}
-                                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
-                            >
-                                {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                            </button>
-                        </div>
-                        <p className="text-xs text-slate-400 mt-1 ml-1">
-                            Encontre em Brevo → Configurações → API Keys.
-                        </p>
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                        <p className="font-semibold">Chave protegida no Cloudflare</p>
+                        <p className="mt-1 text-xs leading-relaxed">A API Key do Brevo não deve ser salva neste painel nem no GitHub. Cadastre-a como Secret do Worker com o nome <code>BREVO_API_KEY</code>. Depois, use o teste de conexão abaixo.</p>
                     </div>
 
                     {/* List ID */}
@@ -226,7 +198,7 @@ export default function SettingsEmailList() {
                 <button
                     type="button"
                     onClick={handleTestBrevo}
-                    disabled={testing || !brevoApiKey.trim()}
+                    disabled={testing}
                     className="mt-4 flex items-center gap-2 px-4 py-2 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                     {testing ? <Loader2 className="w-4 h-4 animate-spin" /> : '🔌'}
