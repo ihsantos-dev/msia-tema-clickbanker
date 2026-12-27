@@ -5,6 +5,14 @@ import { confirmDialog } from './CmsDialog';
 import { normalizeCategories } from '../../lib/categorySlug';
 import { marked } from 'marked';
 
+const getLegacySlug = (entry: any) => {
+    const data = entry?.data || {};
+    const source = entry?.slug || data.slug || entry?.id || data.title || entry?.title || '';
+    const filename = String(source).replace(/\\.[^.\\/]+$/, '').split('/').filter(Boolean).pop() || '';
+    return filename.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/-+/g, '-');
+};
+
 export default function PostsManager({ legacyPosts = [] }: { legacyPosts?: any[] }) {
     const [posts, setPosts] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
@@ -48,7 +56,7 @@ export default function PostsManager({ legacyPosts = [] }: { legacyPosts?: any[]
             });
             setPosts(enriched);
             const existing = new Set(enriched.map((p: any) => p.slug));
-            setLegacyImportCount(legacyPosts.filter((p: any) => !existing.has(p.slug)).length);
+            setLegacyImportCount(legacyPosts.filter((p: any) => { const slug = getLegacySlug(p); return slug && !existing.has(slug); }).length);
             if (allCategories.size) setDynamicCategories(Array.from(allCategories));
         } catch (err: any) { setError(err.message || 'Erro ao carregar artigos.'); }
         finally { setLoading(false); }
@@ -62,9 +70,11 @@ export default function PostsManager({ legacyPosts = [] }: { legacyPosts?: any[]
         try {
             const existing = new Set(posts.map((p: any) => p.slug));
             for (const entry of legacyPosts) {
-                if (existing.has(entry.slug)) { skipped++; continue; }
+                const data = entry.data || {};
+                const slug = getLegacySlug(entry);
+                if (!slug) { skipped++; failures.push('artigo sem título ou identificador para gerar URL'); continue; }
+                if (existing.has(slug)) { skipped++; continue; }
                 try {
-                    const data = entry.data || {};
                     const rawBody = String(entry.body || '');
                     const html = /^\\s*</.test(rawBody.trim()) ? rawBody : String(await marked.parse(rawBody));
                     const pubDate = data.pubDate ? new Date(data.pubDate) : new Date();
@@ -72,7 +82,7 @@ export default function PostsManager({ legacyPosts = [] }: { legacyPosts?: any[]
                     const updatedDate = data.updatedDate ? new Date(data.updatedDate) : null;
                     if (updatedDate && !Number.isFinite(updatedDate.getTime())) throw new Error('Data de atualização inválida');
                     const payload = {
-                        slug: entry.slug, title: data.title || entry.slug, description: data.description || '',
+                        slug, title: data.title || entry.title || slug, description: data.description || '',
                         pubDate: pubDate.toISOString(),
                         updatedDate: updatedDate ? updatedDate.toISOString() : null,
                         heroImage: data.heroImage || '', category: data.category || '', author: data.author || '',
@@ -85,14 +95,14 @@ export default function PostsManager({ legacyPosts = [] }: { legacyPosts?: any[]
                     };
                     const response = await fetch('/api/admin/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
                     const result = await response.json().catch(() => ({}));
-                    if (response.ok) imported++;
+                    if (response.ok) { imported++; existing.add(slug); }
                     else {
                         skipped++;
-                        failures.push(`${entry.slug || 'artigo sem slug'}: ${result.error || `HTTP ${response.status}`}`);
+                        failures.push(`${slug}: ${result.error || `HTTP ${response.status}`}`);
                     }
                 } catch (entryError: any) {
                     skipped++;
-                    failures.push(`${entry.slug || 'artigo sem slug'}: ${entryError.message || 'erro ao preparar artigo'}`);
+                    failures.push(`${slug}: ${entryError.message || 'erro ao preparar artigo'}`);
                 }
             }
             const details = failures.length ? ` Motivos: ${failures.slice(0, 3).join(' | ')}${failures.length > 3 ? ` | +${failures.length - 3} outros` : ''}` : '';
