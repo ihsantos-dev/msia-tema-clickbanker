@@ -1,4 +1,5 @@
 name: Reconcile ClickBanker integration with main
+# Re-run against the latest branch tip; never force-push or discard concurrent commits.
 
 on:
   push:
