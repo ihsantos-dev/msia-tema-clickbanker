@@ -1,6 +1,6 @@
 # Migração para Cloudflare Workers — ClickBanker
 
-Este documento descreve a arquitetura integrada à branch `main` pelo PR #7 em 27/12/2026. O merge concluiu a integração de código, mas não publicou o Worker nem aplicou migrations remotas.
+Este documento descreve a arquitetura integrada à branch `main` e o estado operacional em 27/12/2026. O código está integrado; as migrations D1 0001–0006 foram aplicadas remotamente com sucesso. O Worker ainda não foi publicado.
 
 ## Arquitetura integrada à main
 
@@ -64,7 +64,7 @@ A validação do HEAD integrado `a267cc33a6a018abc270c94dc7a72d39839b7abc` passo
 ## Estado da infraestrutura
 
 - Conta Cloudflare dedicada e subdomínio `ihsantosbitcoin.workers.dev` confirmados.
-- D1 remoto `clickbanker-db` criado, mas vazio e sem migrations remotas aplicadas.
+- D1 remoto `clickbanker-db` criado; migrations 0001–0006 aplicadas e verificadas pela execução [#52110723272](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52110723272). O painel mostrava zero tabelas e zero armazenamento antes da aplicação, portanto não havia dados da aplicação preexistentes.
 - Worker `clickbanker` ainda não publicado.
 - Nenhum dado real foi importado; a hospedagem de origem deve permanecer intacta até inventário e reconciliação.
 - R2 não foi provisionado.
@@ -82,4 +82,4 @@ A validação do HEAD integrado `a267cc33a6a018abc270c94dc7a72d39839b7abc` passo
 
 ## Operações não executadas
 
-Não houve provisionamento R2, ativação de cobrança, aplicação de migrations remotas, importação de dados reais, merge ou deploy.
+Não houve provisionamento R2, ativação de cobrança, importação de dados reais, alteração de DNS ou deploy do Worker. As migrations remotas 0001–0006 foram aplicadas.
