@@ -77,7 +77,7 @@ export async function querySearchAnalytics(
     siteUrl: string,
     credentials: GSCCredentials,
     options: {
-        dimensions: ('query' | 'page')[];
+        dimensions?: ('query' | 'page')[];
         startDate: string;
         endDate: string;
         rowLimit?: number;
@@ -97,7 +97,7 @@ export async function querySearchAnalytics(
             body: JSON.stringify({
                 startDate: options.startDate,
                 endDate: options.endDate,
-                dimensions: options.dimensions,
+                ...(options.dimensions?.length ? { dimensions: options.dimensions } : {}),
                 rowLimit: options.rowLimit ?? 10,
                 dataState: 'final',
             }),
@@ -117,7 +117,7 @@ export async function querySearchAnalytics(
             ctr: row.ctr ?? 0,
             position: row.position ?? 0,
         };
-        options.dimensions.forEach((dim, i) => {
+        (options.dimensions ?? []).forEach((dim, i) => {
             if (dim === 'query') result.query = row.keys?.[i] ?? '';
             if (dim === 'page') result.page = row.keys?.[i] ?? '';
         });
