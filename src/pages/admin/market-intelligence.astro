@@ -1,0 +1,12 @@
+---
+export const prerender = false;
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import MarketIntelligence from '../../components/admin/MarketIntelligence';
+---
+<AdminLayout title="Inteligência de Mercado" activeSection="market-intelligence">
+  <div class="mb-8">
+    <h1 class="text-xl font-semibold text-ink">Inteligência de Mercado</h1>
+    <p class="mt-1 text-sm text-ink-muted">Descubra assuntos em alta antes de escolher produtos ou plataformas de afiliados.</p>
+  </div>
+  <MarketIntelligence client:load />
+</AdminLayout>
