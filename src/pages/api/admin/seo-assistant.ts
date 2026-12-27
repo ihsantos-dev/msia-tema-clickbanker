@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../lib/auth';
+import { consumeAiGenerationSlot } from '../../../lib/aiGenerationLimit';
 
 export const prerender = false;
 const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
@@ -40,6 +41,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const origin = request.headers.get('origin');
     if (origin && origin !== new URL(request.url).origin) return json({ success: false, error: 'Origem inválida.' }, 403);
     if (!env.AI) return json({ success: false, error: 'Binding Workers AI não configurado.' }, 503);
+    if (!env.DB) return json({ success: false, error: 'Binding D1 necessário para controlar o limite de IA.' }, 503);
     const raw = await readBodyLimited(request, 8 * 1024);
     if (raw === null) return json({ success: false, error: 'Solicitação muito grande.' }, 413);
     let body: Record<string, unknown>;
@@ -50,6 +52,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const intents = ['informacional', 'comercial', 'transacional'];
     const intent = typeof body.intent === 'string' && intents.includes(body.intent) ? body.intent : 'informacional';
     if (!topic || topic.length > 180 || audience.length > 120 || keyword.length > 100) return json({ success: false, error: 'Informe um assunto válido (até 180 caracteres) e público de até 120 caracteres.' }, 400);
+    const quota = await consumeAiGenerationSlot(env.DB);
+    if (!quota.allowed) return json({ success: false, code: 'AI_GENERATION_RATE_LIMITED', error: 'Limite de IA atingido: são permitidas 3 gerações por hora para todo o painel administrativo.' }, 429);
     const model = typeof env.AI_TEXT_MODEL === 'string' && env.AI_TEXT_MODEL.trim() ? env.AI_TEXT_MODEL.trim() : DEFAULT_MODEL;
     const prompt = [
       'Crie um briefing SEO editorial em português do Brasil, claro e prático.',

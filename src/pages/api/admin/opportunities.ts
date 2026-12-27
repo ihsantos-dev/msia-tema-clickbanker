@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { consumeAiGenerationSlot } from '../../../lib/aiGenerationLimit';
 
 export const prerender = false;
 const KEY = 'opportunity_radar_v1';
@@ -43,6 +44,8 @@ export const POST:APIRoute=async({locals,request})=>{
   if(!body)return json({error:'Envie um JSON válido de até 12 KB.'},400);
   const niche=clean(body.niche,180), context=clean(body.context,700);
   if(niche.length<3)return json({error:'Informe um nicho ou tema com pelo menos 3 caracteres.'},400);
+  const quota=await consumeAiGenerationSlot(env.DB);
+  if(!quota.allowed)return json({code:'AI_GENERATION_RATE_LIMITED',error:'Limite de IA atingido: são permitidas 3 gerações por hora para todo o painel administrativo.'},429);
   const prompt=`Crie exatamente 5 oportunidades editoriais para um site de marketing de afiliados.
 Nicho: ${niche}
 Contexto adicional: ${context||'Nenhum.'}
