@@ -30,7 +30,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
         }
 
         const url = new URL(request.url);
-        const days = Math.min(90, Math.max(1, parseInt(url.searchParams.get('days') || '28')));
+        const requestedDays = Number.parseInt(url.searchParams.get('days') || '28', 10);
+        const days = Number.isFinite(requestedDays) ? Math.min(90, Math.max(1, requestedDays)) : 28;
 
         if (!env.DB) return new Response(JSON.stringify({ error: 'Banco D1 indisponível.' }), { status: 503, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
         if (typeof env.GSC_SERVICE_ACCOUNT_JSON !== 'string' || !env.GSC_SERVICE_ACCOUNT_JSON.trim()) {
@@ -54,15 +55,16 @@ export const GET: APIRoute = async ({ request, locals }) => {
         ]);
 
         // Totais para os cards de resumo
+        // Sem dimensões, a API retorna a linha agregada do período, sem truncar
+        // os totais ao limite de 25 mil consultas individuais.
         const totals = await querySearchAnalytics(siteUrl, credentials, {
-            dimensions: ['query'], startDate, endDate, rowLimit: 25000,
+            dimensions: [], startDate, endDate, rowLimit: 1,
         });
-        const totalClicks = totals.reduce((s, r) => s + r.clicks, 0);
-        const totalImpressions = totals.reduce((s, r) => s + r.impressions, 0);
-        const avgCtr = totalImpressions > 0 ? totalClicks / totalImpressions : 0;
-        const avgPosition = totals.length > 0
-            ? totals.reduce((s, r) => s + r.position * r.impressions, 0) / Math.max(totalImpressions, 1)
-            : 0;
+        const aggregate = totals[0];
+        const totalClicks = aggregate?.clicks ?? 0;
+        const totalImpressions = aggregate?.impressions ?? 0;
+        const avgCtr = aggregate?.ctr ?? 0;
+        const avgPosition = aggregate?.position ?? 0;
 
         return new Response(JSON.stringify({
             summary: { totalClicks, totalImpressions, avgCtr, avgPosition },
