@@ -74,7 +74,7 @@ export const GET: APIRoute = async ({ locals, url }) => {
     zip.file('manifest.json', JSON.stringify({
       version: 4,
       exportedAt: new Date().toISOString(),
-      schemaVersion: '0004_admin_login_rate_limit',
+      schemaVersion: '0005_ai_generation_rate_limit',
       scope: { tables: [...TABLES], mediaIncluded: false },
       counts: {
         tables: Object.fromEntries(Object.entries(database).map(([table, rows]) => [table, rows.length])),

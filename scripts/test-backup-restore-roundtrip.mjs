@@ -43,6 +43,7 @@ async function createDb() {
     '0002_blog_posts.sql',
     '0003_affiliate_products.sql',
     '0004_admin_login_rate_limit.sql',
+    '0005_ai_generation_rate_limit.sql',
   ]) {
     db.exec(await readFile(new URL('../migrations/' + name, import.meta.url), 'utf8'));
   }
@@ -92,6 +93,7 @@ const backup = new Uint8Array(await exportResponse.arrayBuffer());
 const zip = await JSZip.loadAsync(backup);
 const manifest = JSON.parse(await zip.file('manifest.json').async('string'));
 assert.equal(manifest.version, 4);
+assert.equal(manifest.schemaVersion, '0005_ai_generation_rate_limit');
 assert.equal(manifest.counts.tables.clicks, 1);
 assert.equal(manifest.media.length, 0);
 assert.equal(manifest.scope.mediaIncluded, false);
