@@ -1,8 +1,9 @@
 ---
 import { readData } from '../../lib/readData';
 
+const { settings } = Astro.props;
 const pluginsConfig = readData('pluginsConfig.json', {}) as any;
-const cc = pluginsConfig?.cookieConsent;
+const cc = (settings || pluginsConfig)?.cookieConsent;
 const enabled = cc?.enabled !== false;
 const headline = cc?.headline || 'Privacidade e Cookies';
 const description = cc?.description || 'Utilizamos cookies para melhorar sua experiência. Ao clicar em "Aceitar", você concorda com nossa política de privacidade.';

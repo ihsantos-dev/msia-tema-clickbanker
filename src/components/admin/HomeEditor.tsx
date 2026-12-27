@@ -7,7 +7,6 @@
 import React, { useState, useEffect } from 'react';
 import { Save, Loader2, AlertCircle } from 'lucide-react';
 import { triggerToast } from './CmsToaster';
-import { githubApi } from '../../lib/adminApi';
 
 type HomeConfig = {
     hero?: { eyebrow?: string; title?: string; lead?: string };
@@ -78,14 +77,11 @@ export default function HomeEditor() {
     const [error, setError] = useState('');
 
     useEffect(() => {
-        githubApi('read', 'src/data/home.json')
-            .then((res: any) => {
-                try {
-                    const existing = JSON.parse(res?.content || '{}');
-                    setConfig(mergeDeep(DEFAULTS, existing));
-                } catch {
-                    setConfig(DEFAULTS);
-                }
+        fetch('/api/admin/editor-data?type=home', { cache: 'no-store' })
+            .then(async response => {
+                const existing = await response.json();
+                if (!response.ok) throw new Error(existing.error || 'Não foi possível carregar a home.');
+                setConfig(mergeDeep(DEFAULTS, existing));
             })
             .catch(() => setConfig(DEFAULTS))
             .finally(() => setLoading(false));
@@ -105,10 +101,12 @@ export default function HomeEditor() {
         setSaving(true); setError('');
         triggerToast('Salvando textos da home...', 'progress', 30);
         try {
-            await githubApi('write', 'src/data/home.json', {
-                content: JSON.stringify(config, null, 2),
-                message: 'CMS: textos da home',
+            const response = await fetch('/api/admin/editor-data', {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'home', data: config }),
             });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Não foi possível salvar os textos da home.');
             triggerToast('Textos salvos!', 'success', 100);
         } catch (e: any) {
             setError(e.message);

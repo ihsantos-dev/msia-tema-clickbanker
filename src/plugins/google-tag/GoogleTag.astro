@@ -15,8 +15,9 @@
  * Respects cookie consent (same pattern as the old GA plugin).
  */
 import { readData } from '../../lib/readData';
-
-const pluginsConfig = readData('pluginsConfig.json', {}) as any;
+const { settings } = Astro.props;
+const legacy = readData('pluginsConfig.json', {}) as any;
+const pluginsConfig = settings || legacy;
 
 // Collect all tag IDs from new config + legacy keys
 const newTags: string[] = pluginsConfig?.googleTag?.tags || [];

@@ -10,10 +10,7 @@ import {
     Plus, Trash2, Send, Loader2, CheckCircle, AlertCircle, Save,
     Mail, Calendar, Clock
 } from 'lucide-react';
-import { githubApi } from '../../lib/adminApi';
 import { triggerToast } from '../../components/admin/CmsToaster';
-
-const CONFIG_PATH = 'src/data/pluginsConfig.json';
 
 interface EmailItem {
     id: string;
@@ -24,8 +21,6 @@ interface EmailItem {
 
 export default function EmailSequenceEditor() {
     const [emails, setEmails] = useState<EmailItem[]>([]);
-    const [fileSha, setFileSha] = useState('');
-    const [fullConfig, setFullConfig] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
@@ -33,21 +28,21 @@ export default function EmailSequenceEditor() {
     const [sendingId, setSendingId] = useState<string | null>(null);
     const [testEmail, setTestEmail] = useState('');
     const [sendResults, setSendResults] = useState<Record<string, { ok: boolean; msg: string }>>({});
-    const [sequenceStats, setSequenceStats] = useState<Array<{ sequenceIndex: number; sent: number; failed: number; lastSentAt: string }>>([]);
+    const [sequenceStats, setSequenceStats] = useState<Array<{ sequenceKey: string; sent: number; failed: number; unknown?: number; lastSentAt: string }>>([]);
     const [lastRunAt, setLastRunAt] = useState<string | null>(null);
 
     useEffect(() => {
         Promise.all([
-            githubApi('read', CONFIG_PATH),
+            fetch('/api/admin/plugins/email-list/sequences').then(async r => {
+                const data = await r.json();
+                if (!r.ok) throw new Error(data.message || 'Não foi possível carregar as sequências.');
+                return data;
+            }),
             fetch('/api/admin/plugins/email-list/sequence-status').then(r => r.ok ? r.json() : null).catch(() => null),
         ])
             .then(([data, stats]) => {
-                const config = JSON.parse(data.content);
-                setFullConfig(config);
-                setFileSha(data.sha);
-                const sequences = config?.emailList?.sequences ?? [];
-                setEmails(sequences.map((s: any, i: number) => ({
-                    id: `seq_${i}_${Date.now()}`,
+                setEmails((data.sequences ?? []).map((s: any, i: number) => ({
+                    id: typeof s.id === 'string' ? s.id : `legacy_${i}`,
                     subject: s.subject ?? '',
                     body: s.body ?? '',
                     delayDays: s.delayDays ?? 1,
@@ -63,7 +58,7 @@ export default function EmailSequenceEditor() {
 
     function addEmail() {
         setEmails(prev => [...prev, {
-            id: `new_${Date.now()}`,
+            id: `seq_${crypto.randomUUID()}`,
             subject: '',
             body: '',
             delayDays: prev.length === 0 ? 1 : prev[prev.length - 1].delayDays + 1,
@@ -83,24 +78,18 @@ export default function EmailSequenceEditor() {
         triggerToast('Salvando sequência...', 'progress', 30);
         try {
             const sequences = emails.map(e => ({
+                id: e.id,
                 subject: e.subject.trim(),
                 body: e.body.trim(),
                 delayDays: Number(e.delayDays),
             }));
-            const updated = {
-                ...fullConfig,
-                emailList: {
-                    ...fullConfig?.emailList,
-                    sequences,
-                },
-            };
-            const res = await githubApi('write', CONFIG_PATH, {
-                content: JSON.stringify(updated, null, 4),
-                sha: fileSha,
-                message: 'CMS: Update email sequences',
+            const res = await fetch('/api/admin/plugins/email-list/sequences', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ sequences }),
             });
-            setFileSha(res.sha ?? fileSha);
-            setFullConfig(updated);
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.message || 'Não foi possível salvar as sequências.');
             setSaved(true);
             triggerToast('Sequência salva!', 'success', 100);
             setTimeout(() => setSaved(false), 3000);
@@ -125,7 +114,7 @@ export default function EmailSequenceEditor() {
         try {
             const htmlContent = emailItem.body
                 .split('\n')
-                .map(line => `<p>${line}</p>`)
+                .map(line => `<p>${line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')}</p>`)
                 .join('');
             const res = await fetch('/api/admin/plugins/email-list/send-email', {
                 method: 'POST',
@@ -161,7 +150,7 @@ export default function EmailSequenceEditor() {
         </div>
     );
 
-    if (error && !fullConfig) return (
+    if (error) return (
         <div className="bg-red-50 text-red-700 p-6 rounded-2xl border border-red-200 flex gap-3">
             <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
             <p className="text-sm">{error}</p>
@@ -176,7 +165,7 @@ export default function EmailSequenceEditor() {
                 <div>
                     <p className="font-bold text-violet-800 text-sm">Sequência automática</p>
                     <p className="text-violet-700 text-xs mt-0.5 leading-relaxed">
-                        Emails processados diariamente às 08:00 UTC via Vercel Cron.
+                        Emails processados a cada 15 minutos, com até 3 envios por execução (até 288 por dia). Entregas incertas não são reenviadas automaticamente; confira o histórico da Brevo antes de tentar novamente.
                         {lastRunAt && (
                             <> Última execução: <span className="font-semibold">{new Date(lastRunAt).toLocaleString('pt-BR')}</span>.</>
                         )}
@@ -207,7 +196,8 @@ export default function EmailSequenceEditor() {
             ) : (
                 <div className="space-y-4">
                     {emails.map((emailItem, idx) => {
-                        const stat = sequenceStats.find(s => s.sequenceIndex === idx);
+                        const legacyKey = emailItem.id.startsWith('legacy_') ? emailItem.id.slice('legacy_'.length) : emailItem.id;
+                        const stat = sequenceStats.find(s => s.sequenceKey === emailItem.id || s.sequenceKey === legacyKey);
                         return (
                         <div key={emailItem.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
                             {/* Header do email */}
@@ -216,8 +206,8 @@ export default function EmailSequenceEditor() {
                                     <span className="w-7 h-7 bg-violet-100 text-violet-700 rounded-full flex items-center justify-center text-xs font-bold">{idx + 1}</span>
                                     <span className="text-sm font-bold text-slate-700">Email #{idx + 1}</span>
                                     {stat && (
-                                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-700">
-                                            Enviado para {stat.sent} inscritos{stat.failed > 0 ? ` (${stat.failed} falha${stat.failed > 1 ? 's' : ''})` : ''}
+                                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${stat.failed > 0 || (stat.unknown ?? 0) > 0 ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-700'}`}>
+                                            Enviado para {stat.sent} inscritos{stat.failed > 0 ? ` (${stat.failed} falha${stat.failed > 1 ? 's' : ''})` : ''}{(stat.unknown ?? 0) > 0 ? ` (${stat.unknown} entrega${stat.unknown > 1 ? 's' : ''} incerta${stat.unknown > 1 ? 's' : ''}; conferir Brevo)` : ''}
                                         </span>
                                     )}
                                 </div>

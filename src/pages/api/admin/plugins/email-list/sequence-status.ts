@@ -1,74 +1,49 @@
-/**
- * api/admin/plugins/email-list/sequence-status.ts
- *
- * GET — Retorna stats agregados dos envios de sequência por sequenceIndex.
- * Requer sessão admin válida.
- */
-
 import type { APIRoute } from 'astro';
 import { validateSession } from '../../../../../lib/auth';
-import { readFileFromRepo } from '../../../../../plugins/_server';
 
 export const prerender = false;
 
-export const GET: APIRoute = async ({ request }) => {
-    const json = (data: any, status = 200) =>
-        new Response(JSON.stringify(data), {
-            status,
-            headers: { 'Content-Type': 'application/json' },
-        });
+type D1 = {
+  prepare(sql: string): {
+    bind(...values: unknown[]): {
+      all<T = unknown>(): Promise<{ results?: T[] }>;
+      first<T = unknown>(): Promise<T | null>;
+    };
+  };
+};
 
-    try {
-        const cookieHeader = request.headers.get('cookie') || '';
-        const cookies = Object.fromEntries(
-            cookieHeader.split(';').map(c => {
-                const [k, ...v] = c.trim().split('=');
-                return [k, decodeURIComponent(v.join('='))];
-            })
-        );
-        if (!await validateSession(cookies['admin_session'])) {
-            return json({ success: false, message: 'Não autorizado.' }, 401);
-        }
+export const GET: APIRoute = async ({ request, locals }) => {
+  const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
+  const env = ((locals as any).cloudflareEnv ?? {});
+  const cookie = request.headers.get('cookie')?.split(';').map(v => v.trim())
+    .find(v => v.startsWith('admin_session='))?.slice('admin_session='.length);
+  if (!await validateSession(cookie, env.ADMIN_SESSION_SECRET)) {
+    return json({ success: false, message: 'Não autorizado.' }, 401);
+  }
 
-        const raw = await readFileFromRepo('src/data/emailsSent.json');
-        const emailsSent: Array<{
-            email: string;
-            sequenceIndex: number;
-            sentAt: string;
-            success: boolean;
-        }> = raw ? JSON.parse(raw) : [];
+  const db = env.DB as D1 | undefined;
+  if (!db) return json({ success: false, message: 'Banco D1 indisponível.' }, 503);
 
-        // Agrega por sequenceIndex
-        const statsMap = new Map<number, { sent: number; failed: number; lastSentAt: string }>();
-
-        for (const record of emailsSent) {
-            const idx = record.sequenceIndex;
-            const existing = statsMap.get(idx) ?? { sent: 0, failed: 0, lastSentAt: '' };
-
-            if (record.success) {
-                existing.sent++;
-            } else {
-                existing.failed++;
-            }
-
-            if (!existing.lastSentAt || record.sentAt > existing.lastSentAt) {
-                existing.lastSentAt = record.sentAt;
-            }
-
-            statsMap.set(idx, existing);
-        }
-
-        const stats = Array.from(statsMap.entries())
-            .sort(([a], [b]) => a - b)
-            .map(([sequenceIndex, data]) => ({ sequenceIndex, ...data }));
-
-        // lastRunAt = data mais recente de qualquer envio
-        const lastRunAt = emailsSent.length > 0
-            ? emailsSent.reduce((max, r) => r.sentAt > max ? r.sentAt : max, '')
-            : null;
-
-        return json({ stats, lastRunAt });
-    } catch (err: any) {
-        return json({ success: false, message: err.message }, 500);
-    }
+  try {
+    const result = await db.prepare(
+      `SELECT sequence_key AS sequenceKey, SUM(CASE WHEN success = 1 THEN 1 ELSE 0 END) AS sent, SUM(CASE WHEN success = 0 AND (error_message IS NULL OR error_message <> 'processing') AND (error_message IS NULL OR error_message NOT LIKE 'delivery_unknown:%') THEN 1 ELSE 0 END) AS failed, SUM(CASE WHEN success = 0 AND error_message LIKE 'delivery_unknown:%' THEN 1 ELSE 0 END) AS unknown, MAX(sent_at) AS lastSentAt FROM email_sequence_sends GROUP BY sequence_key ORDER BY MAX(sent_at) DESC`
+    ).bind().all<{ sequenceKey: string; sent: number; failed: number; unknown: number; lastSentAt: string }>();
+    const rows = result.results ?? [];
+    const lastRunAt = rows.reduce((max, row) => row.lastSentAt > max ? row.lastSentAt : max, '') || null;
+    return json({
+      stats: rows.map(row => ({
+        sequenceKey: String(row.sequenceKey),
+        sent: Number(row.sent),
+        failed: Number(row.failed),
+        unknown: Number(row.unknown),
+        lastSentAt: row.lastSentAt,
+      })),
+      lastRunAt,
+    });
+  } catch {
+    return json({ success: false, message: 'Erro ao consultar o histórico no D1.' }, 500);
+  }
 };

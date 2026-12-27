@@ -1,27 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { Save, AlertCircle, Loader2, Image as ImageIcon } from 'lucide-react';
 import { triggerToast } from './CmsToaster';
-import { githubApi } from '../../lib/adminApi';
 
 export default function ConfigEditor() {
     const [config, setConfig] = useState<any>(null);
-    const [fileSha, setFileSha] = useState('');
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
-    const [pendingLogo, setPendingLogo] = useState<File | null>(null);
-    const [pendingFavicon, setPendingFavicon] = useState<File | null>(null);
-
-    const fileToBase64 = (file: File): Promise<string> => new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.readAsDataURL(file);
-        reader.onload = () => resolve((reader.result?.toString() || '').split(',')[1]);
-        reader.onerror = error => reject(error);
-    });
-
     useEffect(() => {
-        githubApi('read', 'src/data/siteConfig.json')
-            .then(data => { const cfg = JSON.parse(data?.content || "{}"); if (typeof cfg.logo === 'string' && cfg.logo.startsWith('blob:')) cfg.logo = ''; if (typeof cfg.favicon === 'string' && cfg.favicon.startsWith('blob:')) cfg.favicon = ''; setConfig(cfg); setFileSha(data.sha); })
+        fetch('/api/admin/editor-data?type=siteConfig', { credentials: 'include', cache: 'no-store' })
+            .then(async response => {
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Não foi possível carregar as configurações.');
+                const cfg = data || {};
+                if (typeof cfg.logo === 'string' && cfg.logo.startsWith('blob:')) cfg.logo = '';
+                if (typeof cfg.favicon === 'string' && cfg.favicon.startsWith('blob:')) cfg.favicon = '';
+                setConfig(cfg);
+            })
             .catch(err => setError(err.message))
             .finally(() => setLoading(false));
     }, []);
@@ -31,34 +26,15 @@ export default function ConfigEditor() {
         setSaving(true); setError('');
         triggerToast('Sincronizando configurações...', 'progress', 20);
         try {
-            let configCopy = { ...config };
-            if (pendingLogo) {
-                triggerToast('Enviando novo logo...', 'progress', 30);
-                const base64Content = await fileToBase64(pendingLogo);
-                const fileExt = pendingLogo.name.split('.').pop() || 'png';
-                const ghPath = `public/uploads/${Date.now()}-logo.${fileExt}`;
-                await githubApi('write', ghPath, { content: base64Content, isBase64: true, message: 'CMS: Upload Logo' });
-                configCopy.logo = ghPath.replace('public', '');
-            }
-            if (pendingFavicon) {
-                triggerToast('Enviando favicon...', 'progress', 50);
-                const base64Content = await fileToBase64(pendingFavicon);
-                const fileExt = pendingFavicon.name.split('.').pop() || 'png';
-                const ghPath = `public/favicon.${fileExt}`;
-                let faviconSha: string | undefined;
-                try {
-                    const existing = await githubApi('read', ghPath);
-                    if (existing?.sha) faviconSha = existing.sha;
-                } catch {}
-                await githubApi('write', ghPath, { content: base64Content, isBase64: true, sha: faviconSha, message: 'CMS: Upload Favicon' });
-                configCopy.favicon = `/favicon.${fileExt}`;
-            }
-            if (typeof configCopy.logo === 'string' && configCopy.logo.startsWith('blob:')) configCopy.logo = '';
-            if (typeof configCopy.favicon === 'string' && configCopy.favicon.startsWith('blob:')) configCopy.favicon = '';
-            const res = await githubApi('write', 'src/data/siteConfig.json', { content: JSON.stringify(configCopy, null, 2), sha: fileSha, message: 'CMS: Update siteConfig.json' });
-            setFileSha(res.sha);
+            const configCopy = { ...config };
+            const response = await fetch('/api/admin/editor-data', {
+                method: 'PUT', credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'siteConfig', data: configCopy }),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Falha ao salvar configurações no D1.');
             setConfig(configCopy);
-            setPendingLogo(null); setPendingFavicon(null);
             triggerToast('Configurações salvas com sucesso!', 'success', 100);
         } catch (err: any) {
             setError(err.message); triggerToast(`Erro: ${err.message}`, 'error');
@@ -68,7 +44,7 @@ export default function ConfigEditor() {
     if (loading) return (
         <div className="flex flex-col items-center justify-center p-20 text-ink-faint bg-white rounded-3xl border border-border">
             <Loader2 className="w-8 h-8 animate-spin mb-4 text-primary" />
-            <p className="font-medium animate-pulse">Conectando ao Repositório...</p>
+            <p className="font-medium animate-pulse">Carregando configurações...</p>
         </div>
     );
 
@@ -97,7 +73,7 @@ export default function ConfigEditor() {
             <div className="flex items-center justify-between bg-white p-4 px-6 rounded-2xl border border-border shadow-sm">
                 <div>
                     <h2 className="text-lg font-bold text-ink">Configurações Gerais</h2>
-                    <p className="text-xs text-ink-muted mt-0.5">Edita o arquivo <code className="bg-elev px-1 rounded">src/data/siteConfig.json</code></p>
+                    <p className="text-xs text-ink-muted mt-0.5">Configurações salvas no banco D1</p>
                 </div>
                 <button type="submit" disabled={saving} className="bg-primary hover:bg-primary disabled:bg-rule disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-sm shadow-primary/20 transition-all">
                     {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
@@ -114,22 +90,9 @@ export default function ConfigEditor() {
                     <div className="md:col-span-2 flex flex-col sm:flex-row gap-8 items-start">
                         <div className="w-full sm:w-1/3">
                             <label className={labelClass}>Logo Principal</label>
-                            <label className="group relative border-2 border-dashed border-rule hover:border-primary bg-elev hover:bg-primary-soft/50 rounded-2xl p-6 flex flex-col items-center justify-center cursor-pointer transition-all text-center h-48">
-                                <input type="file" accept="image/*" className="hidden" onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) { setPendingLogo(file); setConfig({ ...config, logo: URL.createObjectURL(file) }); }
-                                }} />
-                                {config?.logo ? (
-                                    <img src={config.logo} alt="Logo" className="max-h-24 w-auto object-contain mb-4 group-hover:scale-105 transition-transform" />
-                                ) : (
-                                    <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center text-rule shadow-sm mb-3 group-hover:text-primary transition-colors">
-                                        <ImageIcon className="w-8 h-8" />
-                                    </div>
-                                )}
-                                <span className="text-sm font-semibold text-ink-muted group-hover:text-primary transition-colors">
-                                    {config?.logo ? 'Trocar Logo' : 'Enviar Logo (PNG/SVG)'}
-                                </span>
-                            </label>
+                            {config?.logo && <img src={config.logo} alt="Logo" className="max-h-24 w-auto object-contain mb-3" />}
+                            <input type="text" value={config?.logo || ''} onChange={e => setConfig({ ...config, logo: e.target.value })} placeholder="https://... ou /images/logo.svg" className={inputClass} />
+                            <p className="text-[10px] text-ink-faint mt-2">URL HTTPS ou caminho de arquivo em /public.</p>
                             <div className="mt-3">
                                 <label className="text-xs font-semibold text-ink-muted flex justify-between mb-1">
                                     <span>Tamanho da logo (header)</span>
@@ -140,21 +103,9 @@ export default function ConfigEditor() {
                         </div>
                         <div className="w-full sm:w-1/3">
                             <label className={labelClass}>Favicon</label>
-                            <label className="group relative border-2 border-dashed border-rule hover:border-primary bg-elev hover:bg-primary-soft/50 rounded-2xl p-6 flex flex-col items-center justify-center cursor-pointer transition-all text-center h-48">
-                                <input type="file" accept="image/png,image/svg+xml,image/x-icon,image/ico" className="hidden" onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) { setPendingFavicon(file); setConfig({ ...config, favicon: URL.createObjectURL(file) }); }
-                                }} />
-                                {config?.favicon ? (
-                                    <img src={config.favicon} alt="Favicon" className="max-h-16 w-auto object-contain mb-4 group-hover:scale-105 transition-transform" />
-                                ) : (
-                                    <div className="w-12 h-12 bg-white rounded-lg flex items-center justify-center text-rule shadow-sm mb-3 group-hover:text-primary transition-colors text-2xl">⭐</div>
-                                )}
-                                <span className="text-sm font-semibold text-ink-muted group-hover:text-primary transition-colors">
-                                    {config?.favicon ? 'Trocar Favicon' : 'Enviar Favicon'}
-                                </span>
-                                <span className="text-[10px] text-ink-faint mt-1">PNG, SVG ou ICO</span>
-                            </label>
+                            {config?.favicon && <img src={config.favicon} alt="Favicon" className="max-h-16 w-auto object-contain mb-3" />}
+                            <input type="text" value={config?.favicon || ''} onChange={e => setConfig({ ...config, favicon: e.target.value })} placeholder="https://... ou /favicon.ico" className={inputClass} />
+                            <p className="text-[10px] text-ink-faint mt-2">URL HTTPS ou arquivo em /public (PNG, SVG ou ICO).</p>
                         </div>
                     </div>
                     <div className="md:col-span-2 space-y-6">
@@ -232,7 +183,7 @@ export default function ConfigEditor() {
             <div className="p-8 bg-white border border-border rounded-2xl shadow-sm">
                 <h3 className="text-xl font-bold text-ink mb-2 border-b border-elev pb-4">Estrutura da URL dos posts</h3>
                 <p className="text-xs text-ink-muted mb-6 leading-relaxed">
-                    Quando você muda essa opção, as URLs antigas ganham redirect 301 automático no <code className="bg-elev px-1 rounded">vercel.json</code>. SEO preservado.
+                    Quando você muda essa opção, as URLs antigas recebem redirecionamento 301 no D1. SEO preservado.
                 </p>
                 <div className="flex gap-2">
                     {[
@@ -346,7 +297,7 @@ export default function ConfigEditor() {
                                         <div className="w-14 h-14 rounded-md bg-border flex items-center justify-center text-ink-faint text-xs">{i+1}</div>
                                     )}
                                     <div className="flex-1 space-y-2">
-                                        <input type="url" placeholder="URL da imagem" value={src} onChange={e => updateItem('src', e.target.value)} className={`${inputClass} font-mono text-xs`} />
+                                        <input type="text" placeholder="URL HTTPS ou /images/instagram.webp" value={src} onChange={e => updateItem('src', e.target.value)} className={`${inputClass} font-mono text-xs`} />
                                         <input type="url" placeholder="Link do post (opcional)" value={link} onChange={e => updateItem('link', e.target.value)} className={`${inputClass} font-mono text-xs`} />
                                     </div>
                                 </div>

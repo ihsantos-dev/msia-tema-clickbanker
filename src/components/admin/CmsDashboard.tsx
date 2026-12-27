@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Loader2, FileText, PenLine, Eye, AlertCircle, CheckCircle2, Circle, ExternalLink } from 'lucide-react';
-import { githubApi } from '../../lib/adminApi';
 
 interface RecentPost {
     title: string;
@@ -31,44 +30,25 @@ export default function CmsDashboard() {
         setLoading(true);
         setError('');
         try {
-            const [postsRes, cfgRes] = await Promise.allSettled([
-                githubApi('list', 'src/content/blog'),
-                githubApi('read', 'src/data/siteConfig.json'),
+            const [postsResponse, configResponse] = await Promise.all([
+                fetch('/api/admin/posts?status=all', { credentials: 'include', cache: 'no-store' }),
+                fetch('/api/admin/editor-data?type=siteConfig', { credentials: 'include', cache: 'no-store' }),
             ]);
+            const postsData = await postsResponse.json();
+            const cfg = await configResponse.json();
+            if (!postsResponse.ok) throw new Error(postsData.error || 'Falha ao carregar artigos do D1.');
+            if (!configResponse.ok) throw new Error(cfg.error || 'Falha ao carregar configurações do D1.');
 
-            // Artigos
-            let posts: RecentPost[] = [];
-            let total = 0;
-            if (postsRes.status === 'fulfilled' && Array.isArray(postsRes.value?.data)) {
-                const mds = postsRes.value.data.filter((f: any) => f.name.endsWith('.md'));
-                total = mds.length;
-                const previews = await Promise.all(
-                    mds.slice(0, 8).map(async (f: any) => {
-                        try {
-                            const d = await githubApi('read', f.path);
-                            const text = d.content || '';
-                            const fm = text.match(/^---\n([\s\S]*?)\n---/)?.[1] || '';
-                            const get = (k: string) => fm.match(new RegExp(`${k}:\\s*(?:"([^"]*)"|([^\\n]+))`))?.[1] || fm.match(new RegExp(`${k}:\\s*(?:"([^"]*)"|([^\\n]+))`))?.[2] || '';
-                            return {
-                                title: get('title') || f.name.replace('.md', ''),
-                                slug: f.name.replace('.md', ''),
-                                pubDate: get('pubDate'),
-                                draft: get('draft') === 'true',
-                                category: get('category'),
-                            };
-                        } catch { return null; }
-                    })
-                );
-                posts = previews.filter(Boolean).slice(0, 5) as RecentPost[];
-            }
-            setRecentPosts(posts);
-            setTotalPosts(total);
+            const posts: RecentPost[] = Array.isArray(postsData) ? postsData.map((post: any) => ({
+                title: post.title || 'Sem título',
+                slug: post.slug,
+                pubDate: post.pubDate || '',
+                draft: post.draft === true,
+                category: post.category || '',
+            })) : [];
+            setRecentPosts(posts.slice(0, 5));
+            setTotalPosts(posts.length);
 
-            // Checklist de setup
-            let cfg: any = {};
-            if (cfgRes.status === 'fulfilled') {
-                try { cfg = JSON.parse(cfgRes.value?.content || '{}'); } catch {}
-            }
             const items: SetupItem[] = [
                 {
                     id: 'name',
@@ -79,7 +59,7 @@ export default function CmsDashboard() {
                 {
                     id: 'post',
                     label: 'Publicar o primeiro artigo',
-                    done: total > 0,
+                    done: posts.some(post => !post.draft),
                     href: '/admin/posts/new',
                 },
                 {
@@ -91,14 +71,14 @@ export default function CmsDashboard() {
                 {
                     id: 'domain',
                     label: 'Configurar domínio próprio',
-                    done: !!(cfg.url && !cfg.url.includes('vercel.app') && cfg.url !== 'https://exemplo.com'),
+                    done: !!(cfg.url && !cfg.url.includes('vercel.app') && cfg.url !== 'https://exemplo.com' && cfg.url !== 'https://example.com'),
                     href: '/admin/config',
                 },
             ];
             setSetupItems(items);
             setAllSetupDone(items.every(i => i.done));
         } catch (e: any) {
-            setError('Não foi possível carregar os dados. Verifique a conexão com o repositório.');
+            setError('Não foi possível carregar os dados do banco D1.');
         } finally {
             setLoading(false);
         }

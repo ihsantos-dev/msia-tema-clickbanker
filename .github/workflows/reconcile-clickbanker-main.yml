@@ -1,0 +1,64 @@
+name: Reconcile ClickBanker integration with main
+# Re-run against the latest branch tip; never force-push or discard concurrent commits.
+
+on:
+  push:
+    branches:
+      - chore/astro7-cloudflare-cf-migration
+
+permissions:
+  contents: write
+
+concurrency:
+  group: clickbanker-main-reconciliation
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: chore/astro7-cloudflare-cf-migration
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Fetch latest main
+        run: git fetch origin main
+
+      - name: Merge main without automatic conflict resolution
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git merge --no-edit --no-ff origin/main; then
+            echo "Latest main merged without conflicts."
+          else
+            echo "Merge conflicts detected. No conflict resolution was applied."
+            git status --short
+            git diff --name-only --diff-filter=U
+            git merge --abort || true
+            exit 1
+          fi
+
+      - name: Validate lockfile install and Astro build
+        run: |
+          npm ci --no-audit --no-fund --legacy-peer-deps
+          npm run build
+
+      - name: Validate Cloudflare build without deployment
+        run: |
+          npx --no-install cf build
+          npx --no-install cf deploy --dry-run --prebuilt
+
+      - name: Commit and push verified reconciliation
+        run: |
+          if [ -f .git/MERGE_HEAD ]; then
+            git commit -m "chore: reconcile ClickBanker migration with latest main"
+          fi
+          git push origin HEAD:chore/astro7-cloudflare-cf-migration

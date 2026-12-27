@@ -2,7 +2,6 @@
 import { Save, AlertCircle, Loader2, Plus, Trash2, FileText, X, ChevronDown, ChevronUp } from 'lucide-react';
 import { triggerToast } from './CmsToaster';
 import { confirmDialog } from './CmsDialog';
-import { githubApi } from '../../lib/adminApi';
 
 interface LegalSection { title: string; text: string; }
 interface LegalData { title: string; lastUpdated: string; content: LegalSection[]; }
@@ -11,8 +10,6 @@ export default function LegalEditor() {
     const [activeTab, setActiveTab] = useState<'privacy' | 'terms'>('privacy');
     const [privacyData, setPrivacyData] = useState<LegalData | null>(null);
     const [termsData, setTermsData] = useState<LegalData | null>(null);
-    const [privacySha, setPrivacySha] = useState('');
-    const [termsSha, setTermsSha] = useState('');
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -20,12 +17,15 @@ export default function LegalEditor() {
     useEffect(() => {
         const fetch = async () => {
             try {
-                const [privRes, termsRes] = await Promise.allSettled([
-                    githubApi('read', 'src/data/privacy.json'),
-                    githubApi('read', 'src/data/terms.json'),
+                const [privRes, termsRes] = await Promise.all([
+                    fetch('/api/admin/editor-data?type=privacy', { cache: 'no-store' }),
+                    fetch('/api/admin/editor-data?type=terms', { cache: 'no-store' }),
                 ]);
-                if (privRes.status === 'fulfilled') { setPrivacyData(JSON.parse(privRes.value?.content || "{}")); setPrivacySha(privRes.value.sha); }
-                if (termsRes.status === 'fulfilled') { setTermsData(JSON.parse(termsRes.value?.content || "{}")); setTermsSha(termsRes.value.sha); }
+                const [privacy, terms] = await Promise.all([privRes.json(), termsRes.json()]);
+                if (!privRes.ok) throw new Error(privacy.error || 'Falha ao carregar política de privacidade.');
+                if (!termsRes.ok) throw new Error(terms.error || 'Falha ao carregar termos de uso.');
+                setPrivacyData(privacy);
+                setTermsData(terms);
             } catch (err: any) {
                 setError('Erro ao carregar dados. Verifique se os arquivos existem no repositório.');
             } finally {
@@ -38,17 +38,20 @@ export default function LegalEditor() {
     const handleSave = async (type: 'privacy' | 'terms') => {
         setSaving(true);
         const data = type === 'privacy' ? privacyData : termsData;
-        const sha = type === 'privacy' ? privacySha : termsSha;
-        const path = type === 'privacy' ? 'src/data/privacy.json' : 'src/data/terms.json';
-        if (!data) return;
+        if (!data) { setSaving(false); return; }
 
         const updatedData = { ...data, lastUpdated: new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }) };
         triggerToast(`Salvando ${type === 'privacy' ? 'Privacidade' : 'Termos'}...`, 'progress', 30);
 
         try {
-            const res = await githubApi('write', path, { content: JSON.stringify(updatedData, null, 2), sha: sha || undefined, message: `CMS: Update ${path}` });
-            if (type === 'privacy') { setPrivacySha(res.sha); setPrivacyData(updatedData); }
-            else { setTermsSha(res.sha); setTermsData(updatedData); }
+            const res = await fetch('/api/admin/editor-data', {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type, data: updatedData }),
+            });
+            const result = await res.json();
+            if (!res.ok) throw new Error(result.error || 'Não foi possível salvar o documento.');
+            if (type === 'privacy') setPrivacyData(updatedData);
+            else setTermsData(updatedData);
             triggerToast('Alterações salvas com sucesso!', 'success', 100);
         } catch (err: any) {
             triggerToast(err.message, 'error');

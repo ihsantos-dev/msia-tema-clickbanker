@@ -1,32 +1,48 @@
 {
   "name": "afiliado-clickbank",
-  "description": "MSIA Scaffold — base completa pra criar blogs com IA (Astro + admin + 14 plugins + tema moderno Marketer-inspired)",
+  "description": "ClickBanker — blog afiliado com produtos, landing pages, tracking e painel administrativo",
   "type": "module",
   "version": "0.1.0",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "cf-typegen": "cf workers types",
+    "cf:build": "cf build",
+    "cf:dev": "cf dev",
+    "cf:deploy": "cf deploy"
   },
   "dependencies": {
-    "@astrojs/react": "^4.0.0",
-    "@astrojs/sitemap": "^3.0.0",
-    "@astrojs/tailwind": "^6.0.2",
-    "@astrojs/vercel": "^8.0.0",
-    "@tailwindcss/typography": "^0.5.15",
-    "astro": "^5.1.0",
     "fast-xml-parser": "^5.5.9",
     "jszip": "^3.10.1",
     "lucide-react": "^0.468.0",
     "marked": "^15.0.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-quill-new": "^3.3.3",
-    "tailwindcss": "^3"
+    "react-quill-new": "^3.3.3"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@types/react": "^18.3.0",
-    "@types/react-dom": "^18.3.0"
+    "@types/react-dom": "^18.3.0",
+    "@astrojs/cloudflare": "^15.0.0",
+    "@astrojs/react": "^7.1.11",
+    "@astrojs/sitemap": "^3.7.8",
+    "@tailwindcss/typography": "^0.5.15",
+    "astro": "^7.5.3",
+    "tailwindcss": "^3",
+    "cf": "^1.4.0",
+    "postcss": "^8.5.6",
+    "autoprefixer": "^10.4.20",
+    "wrangler": "4.177.0"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "7.0.0",
+      "css-what": "8.1.0",
+      "domutils": "4.1.2"
+    },
+    "postcss-selector-parser": "6.1.6"
   }
 }

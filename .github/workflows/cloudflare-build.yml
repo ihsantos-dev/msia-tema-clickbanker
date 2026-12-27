@@ -1,0 +1,48 @@
+name: Validate Astro 7 and Cloudflare CLI
+
+on:
+  pull_request:
+    branches:
+      - main
+      - feat/cloudflare-workers-ai-content
+  push:
+    branches:
+      - chore/astro7-cloudflare-cf-migration
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.23.4
+          cache: npm
+      - name: Install dependencies from lockfile
+        run: npm ci --no-audit --no-fund --legacy-peer-deps
+      - name: Generate Cloudflare binding types
+        run: npx --no-install cf workers types
+      - name: Report dependency vulnerabilities
+        run: |
+          npm audit --json > npm-audit-all.json || true
+          npm audit --omit=dev --json > npm-audit-production.json || true
+          node -e "for (const file of ['npm-audit-all.json','npm-audit-production.json']) { const report = require('./' + file); console.log(file, JSON.stringify(report.metadata || {})); for (const [name, item] of Object.entries(report.vulnerabilities || {})) console.log(name, JSON.stringify({severity:item.severity,direct:item.isDirect,range:item.range,via:item.via,fixAvailable:item.fixAvailable})); }"
+      - name: Apply D1 migrations to isolated local state
+        run: npx --no-install cf d1 migrations apply 49dfbd55-83d5-4e9c-b855-5369f89fb0cb --local --persist-to .cloudflare/d1-test
+      - name: Smoke test local D1 schema
+        run: |
+          npx --no-install cf d1 raw 49dfbd55-83d5-4e9c-b855-5369f89fb0cb --sql "SELECT (SELECT COUNT(*) FROM products) AS products, (SELECT COUNT(*) FROM landing_pages) AS landing_pages, (SELECT COUNT(*) FROM subscribers) AS subscribers, (SELECT COUNT(*) FROM email_sequence_sends) AS email_sequence_sends, (SELECT COUNT(*) FROM app_settings) AS app_settings, (SELECT COUNT(*) FROM redirects) AS redirects, (SELECT COUNT(*) FROM blog_posts) AS blog_posts;" --local --persist-to .cloudflare/d1-test
+          npx --no-install cf d1 raw 49dfbd55-83d5-4e9c-b855-5369f89fb0cb --sql "PRAGMA foreign_key_check;" --local --persist-to .cloudflare/d1-test
+      - name: Test backup v4 D1-only round-trip with disposable D1 fixture
+        run: node --experimental-strip-types scripts/test-backup-restore-roundtrip.mjs
+      - name: Test HTML sanitizer in Cloudflare Workers runtime
+        run: node scripts/test-html-sanitizer.mjs
+      - name: Build Cloudflare Worker without deploying
+        run: npx --no-install cf build
+      - name: Validate Build Output without uploading
+        run: npx --no-install cf deploy --dry-run --prebuilt

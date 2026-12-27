@@ -1,0 +1,35 @@
+name: Validate Cloudflare runtime migration
+
+on:
+  push:
+    branches:
+      - feat/cloudflare-runtime-astro5
+  pull_request:
+    branches:
+      - feat/cloudflare-workers-foundation
+      - feat/cloudflare-runtime-astro5
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-runtime-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Build Astro for Cloudflare
+        run: bun run build

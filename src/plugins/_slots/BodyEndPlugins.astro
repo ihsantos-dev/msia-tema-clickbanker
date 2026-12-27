@@ -2,7 +2,9 @@
 import EmailPopup from '../email-list/EmailPopup.astro';
 import CookieConsent from '../cookie-consent/CookieConsent.astro';
 import CustomCodeBodyEnd from '../custom-code/CustomCodeBodyEnd.astro';
+
+const { settings = {} } = Astro.props;
 ---
 <EmailPopup />
-<CookieConsent />
-<CustomCodeBodyEnd />
+<CookieConsent settings={settings} />
+<CustomCodeBodyEnd settings={settings} />

@@ -9,8 +9,10 @@ type PreviewResult = {
   manifest?: any;
   posts: PreviewItem[];
   images: PreviewItem[];
+  tables?: Record<string, { total?: number; existing?: number; created?: number; overwritten?: number; skipped?: number }>;
   total_size: number;
   applied?: boolean;
+  note?: string;
 };
 
 function fmtBytes(b: number) {
@@ -32,6 +34,8 @@ export default function BackupManager({ siteName }: { siteName: string }) {
   const [conflictPolicy, setConflictPolicy] = useState<'skip' | 'overwrite'>('skip');
 
   async function handleExport() {
+    const confirmed = window.confirm('Este backup contém dados pessoais, incluindo e-mails de inscritos e histórico operacional. O arquivo será baixado apenas para este dispositivo. Guarde-o em local privado. Deseja continuar?');
+    if (!confirmed) return;
     setExporting(true);
     try {
       const res = await fetch(`/api/admin/export?site=${encodeURIComponent(siteName)}`);
@@ -40,8 +44,7 @@ export default function BackupManager({ siteName }: { siteName: string }) {
         throw new Error(err.error || `HTTP ${res.status}`);
       }
       const blob = await res.blob();
-      const postsCount = res.headers.get('X-Posts-Count') || '?';
-      const imagesCount = res.headers.get('X-Images-Count') || '?';
+      const rowsCount = res.headers.get('X-Database-Rows') || '?';
       // Trigger download
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -53,7 +56,7 @@ export default function BackupManager({ siteName }: { siteName: string }) {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      triggerToast(`Exportado: ${postsCount} posts + ${imagesCount} imagens`, 'success');
+      triggerToast(`Backup D1 exportado: ${rowsCount} registros. Mídia não incluída.`, 'success');
     } catch (err: any) {
       triggerToast(`Erro: ${err.message || err}`, 'error');
     } finally {
@@ -104,13 +107,12 @@ export default function BackupManager({ siteName }: { siteName: string }) {
       }
       const data: PreviewResult = await res.json();
       setPreview(data);
-      const created = [...data.posts, ...data.images].filter(x => x.status === 'created').length;
-      const overw = [...data.posts, ...data.images].filter(x => x.status === 'overwritten').length;
-      const skipped = [...data.posts, ...data.images].filter(x => x.status === 'skipped').length;
+      const tableStats = Object.values(data.tables || {});
+      const applied = tableStats.reduce((n, x) => n + (x.applied || 0), 0) + [...data.posts, ...data.images].filter(x => x.status === 'created' || x.status === 'overwritten').length;
+      const skipped = tableStats.reduce((n, x) => n + (x.skipped || 0), 0) + [...data.posts, ...data.images].filter(x => x.status === 'skipped').length;
       const errors = [...data.posts, ...data.images].filter(x => x.status === 'error').length;
       const msg = [
-        created > 0 && `${created} criados`,
-        overw > 0 && `${overw} sobrescritos`,
+        applied > 0 && `${applied} aplicados`,
         skipped > 0 && `${skipped} pulados`,
         errors > 0 && `${errors} erros`,
       ].filter(Boolean).join(' · ');
@@ -128,7 +130,7 @@ export default function BackupManager({ siteName }: { siteName: string }) {
     if (fileRef.current) fileRef.current.value = '';
   }
 
-  const conflictsCount = preview ? preview.posts.filter(p => p.exists).length + preview.images.filter(p => p.exists).length : 0;
+  const conflictsCount = preview ? Object.values(preview.tables || {}).reduce((n, x) => n + (x.existing || 0), 0) + preview.posts.filter(p => p.exists).length + preview.images.filter(p => p.exists).length : 0;
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -140,10 +142,10 @@ export default function BackupManager({ siteName }: { siteName: string }) {
           </div>
           <div>
             <h1 className="text-xl font-extrabold text-ink tracking-tight" style={{ letterSpacing: '-0.02em' }}>
-              Backup de posts
+              Backup D1-only
             </h1>
             <p className="text-sm text-ink-muted mt-1 leading-relaxed">
-              Migre posts entre sites MSIA. O arquivo <code className="bg-elev px-1.5 py-0.5 rounded text-xs">.zip</code> inclui todos os posts (markdown) + imagens referenciadas neles. Sem produtos, sem landings, sem configuração — só conteúdo editorial.
+              O ZIP inclui os dados operacionais do D1 (produtos, afiliados, landing pages, inscritos, sequências, configurações, redirecionamentos, cliques e artigos). Imagens e arquivos de mídia não são incluídos. Segredos do Cloudflare e limites temporários de login/inscrição ficam de fora.
             </p>
           </div>
         </div>
@@ -159,7 +161,7 @@ export default function BackupManager({ siteName }: { siteName: string }) {
             <h2 className="font-bold text-ink">Exportar</h2>
           </div>
           <p className="text-sm text-ink-muted mb-5 leading-relaxed">
-            Baixa um <code className="bg-elev px-1 rounded text-xs">.zip</code> com todos os posts deste site + imagens.
+            Baixa um ZIP somente com os registros D1, sem exportar senhas ou tokens. Imagens externas e arquivos estáticos não são incluídos.
           </p>
           <button
             onClick={handleExport}
@@ -167,11 +169,11 @@ export default function BackupManager({ siteName }: { siteName: string }) {
             className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-bold py-3 rounded-md flex items-center justify-center gap-2 transition-colors"
           >
             {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" aria-hidden="true" />}
-            {exporting ? 'Empacotando…' : 'Baixar export.zip'}
+            Baixar export.zip
           </button>
           <div className="mt-4 p-3 bg-elev border border-border rounded-lg text-[11px] text-ink-muted leading-relaxed">
             <Info className="w-3 h-3 inline-block mr-1" />
-            O download inclui todos os artigos e imagens publicados no seu blog.
+            Contém dados pessoais de inscritos. Segredos conhecidos são removidos; credenciais do Cloudflare não são exportadas. Guarde o ZIP em local privado. Se os limites forem excedidos, a exportação falha sem omitir itens silenciosamente.
           </div>
         </div>
 
@@ -184,7 +186,7 @@ export default function BackupManager({ siteName }: { siteName: string }) {
             <h2 className="font-bold text-ink">Importar</h2>
           </div>
           <p className="text-sm text-ink-muted mb-5 leading-relaxed">
-            Receba posts de outro site MSIA. Faça preview antes de aplicar.
+            Restaure um backup D1-only v4. Backups antigos que dependem de arquivos de mídia (não incluídos) não podem ser restaurados neste modo.
           </p>
           <input
             ref={fileRef}
@@ -196,10 +198,11 @@ export default function BackupManager({ siteName }: { siteName: string }) {
           {!selectedFile ? (
             <button
               onClick={() => fileRef.current?.click()}
+              disabled={previewing}
               className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 rounded-md flex items-center justify-center gap-2 transition-colors"
             >
               <Upload className="w-4 h-4" aria-hidden="true" />
-              Selecionar .zip
+Selecionar .zip
             </button>
           ) : (
             <div className="flex items-center justify-between gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
@@ -233,14 +236,14 @@ export default function BackupManager({ siteName }: { siteName: string }) {
                   </h2>
                   {preview.manifest && (
                     <p className="text-xs text-ink-muted mt-1 font-mono">
-                      origem: <span className="text-ink">{preview.manifest.source_site || '?'}</span>
-                      {' · '}exportado em: <span className="text-ink">{preview.manifest.exported_at?.slice(0, 10) || '?'}</span>
+                      formato: <span className="text-ink">v{preview.manifest.version || '?'}</span>
+                      {' · '}exportado em: <span className="text-ink">{preview.manifest.exportedAt?.slice(0, 10) || '?'}</span>
                     </p>
                   )}
                 </div>
                 <div className="flex items-center gap-4 text-sm">
-                  <span><strong className="text-ink">{preview.posts.length}</strong> <span className="text-ink-muted">posts</span></span>
-                  <span><strong className="text-ink">{preview.images.length}</strong> <span className="text-ink-muted">imagens</span></span>
+                  <span><strong className="text-ink">{Object.values(preview.tables || {}).reduce((n, x) => n + (x.total || 0), 0)}</strong> <span className="text-ink-muted">registros D1</span></span>
+                  <span><strong className="text-ink">{preview.images.length}</strong> <span className="text-ink-muted">arquivos de mídia</span></span>
                   <span className="text-ink-faint">{fmtBytes(preview.total_size)}</span>
                 </div>
               </div>
@@ -282,9 +285,10 @@ export default function BackupManager({ siteName }: { siteName: string }) {
 
               {/* Tabelas */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <FileTable title="Posts" icon={FileText} items={preview.posts} />
-                <FileTable title="Imagens" icon={ImageIcon} items={preview.images} />
+                {preview.manifest?.version === 2 ? <FileTable title="Artigos" icon={FileText} items={preview.posts} /> : <TableSummary tables={preview.tables || {}} applied={!!preview.applied} />}
+                <FileTable title="Mídia (não incluída no backup D1-only)" icon={ImageIcon} items={preview.images} />
               </div>
+              {preview.note && <p className="mt-4 text-xs text-amber-700">{preview.note}</p>}
 
               {!preview.applied && (
                 <div className="mt-6 flex items-center justify-end gap-3">
@@ -293,7 +297,7 @@ export default function BackupManager({ siteName }: { siteName: string }) {
                   </button>
                   <button
                     onClick={handleApplyImport}
-                    disabled={importing}
+                    disabled={importing || !selectedFile || !preview}
                     className="bg-amber-600 hover:bg-amber-700 disabled:bg-slate-300 text-white font-bold px-6 py-2.5 rounded-md flex items-center gap-2"
                   >
                     {importing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" aria-hidden="true" />}
@@ -305,6 +309,29 @@ export default function BackupManager({ siteName }: { siteName: string }) {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function TableSummary({ tables, applied }: { tables: NonNullable<PreviewResult['tables']>; applied: boolean }) {
+  const labels: Record<string, string> = { products: 'Produtos', affiliate_products: 'Produtos afiliados', landing_pages: 'Landing pages', subscribers: 'Inscritos', email_sequence_sends: 'Histórico de e-mails', app_settings: 'Configurações', redirects: 'Redirecionamentos', clicks: 'Cliques', blog_posts: 'Artigos' };
+  const entries = Object.entries(tables);
+  return (
+    <div className="bg-elev border border-border rounded-md overflow-hidden">
+      <div className="px-4 py-2.5 min-h-[44px] bg-elev border-b border-border flex items-center gap-2">
+        <FileText className="w-3.5 h-3.5 text-ink-muted" />
+        <span className="text-xs font-bold text-ink uppercase tracking-wider">Banco D1</span>
+        <span className="text-xs text-ink-faint ml-auto">{entries.length} tabelas</span>
+      </div>
+      <ul className="divide-y divide-slate-200">
+        {entries.map(([key, item]) => (
+          <li key={key} className="px-4 py-2.5 min-h-[44px] text-xs flex items-center gap-2">
+            <span className="text-ink flex-1">{labels[key] || key}</span>
+            <span className="text-ink-faint">{item.total || 0} no backup</span>
+            {applied ? <span className="font-semibold text-emerald-700">{item.applied || 0} aplicados · {item.skipped || 0} pulados</span> : <span className="text-amber-700">{item.existing || 0} registros no destino</span>}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
