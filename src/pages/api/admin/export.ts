@@ -1,127 +1,113 @@
 import type { APIRoute } from 'astro';
 import JSZip from 'jszip';
-import { repoListDir, repoReadText, repoReadBinary } from '../../../lib/repoIo';
 
 export const prerender = false;
 
-/** Extrai paths de imagens locais referenciadas no markdown (frontmatter + body) */
-function extractImagePaths(markdown: string): string[] {
-  const found = new Set<string>();
-  // 1) Frontmatter — qualquer valor após : que case com /uploads/... ou .{jpg|png|webp|gif|svg|jpeg|avif}
-  // 2) Body — ![](caminho) e <img src="caminho">
-  const patterns: RegExp[] = [
-    // Aspas + path (frontmatter): cover: "/uploads/foo.jpg" ou image: '/uploads/x.png'
-    /["'](\/uploads\/[^"'\s)]+\.(?:jpg|jpeg|png|webp|gif|svg|avif))["']/gi,
-    // Sem aspas (frontmatter): cover: /uploads/foo.jpg
-    /:\s*(\/uploads\/[^\s)"']+\.(?:jpg|jpeg|png|webp|gif|svg|avif))/gi,
-    // Markdown image: ![alt](path)
-    /!\[[^\]]*\]\((\/uploads\/[^)\s]+\.(?:jpg|jpeg|png|webp|gif|svg|avif))(?:\s+"[^"]*")?\)/gi,
-    // HTML img tag
-    /<img[^>]+src=["'](\/uploads\/[^"']+\.(?:jpg|jpeg|png|webp|gif|svg|avif))["']/gi,
-  ];
-  for (const re of patterns) {
-    for (const match of markdown.matchAll(re)) {
-      if (match[1]) found.add(match[1]);
-    }
+const MAX_ROWS_PER_TABLE = 10_000;
+const MAX_DATABASE_BYTES = 20 * 1024 * 1024;
+const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
+
+// Apenas tabelas de negócio. Rate limits e tentativas de login são efêmeros
+// e não são necessários para recuperar o conteúdo/funcionamento do site.
+const TABLES = [
+  'products', 'affiliate_products', 'landing_pages', 'subscribers',
+  'email_sequence_sends', 'app_settings', 'redirects', 'clicks', 'blog_posts',
+] as const;
+
+function redactSecrets(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactSecrets);
+  if (!value || typeof value !== 'object') return value;
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (/(?:api.?key|secret|token|password|authorization|credential|private.?key|access.?key)/i.test(key)) continue;
+    result[key] = redactSecrets(item);
   }
-  return [...found];
+  return result;
 }
 
-export const GET: APIRoute = async ({ url }) => {
+function safeSettingRow(row: Record<string, unknown>) {
+  if (/(?:api.?key|secret|token|password|credential|private.?key|access.?key)/i.test(String(row.setting_key || ''))) return null;
+  let setting: unknown;
+  try { setting = JSON.parse(String(row.setting_json ?? 'null')); }
+  catch { return null; }
+  const sanitized = JSON.stringify(redactSecrets(setting));
+  // Alguns segredos podem estar embutidos em strings de configuração, não em campos nomeados.
+  if (/(?:-----BEGIN (?:RSA |EC )?PRIVATE KEY-----|Bearer\s+[A-Za-z0-9._-]{12,}|sk-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16})/i.test(sanitized)) return null;
+  return { ...row, setting_json: sanitized };
+}
+
+async function sha256(bytes: ArrayBuffer | Uint8Array) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes instanceof Uint8Array ? bytes : bytes);
+  return Array.from(new Uint8Array(digest)).map(value => value.toString(16).padStart(2, '0')).join('');
+}
+
+
+export const GET: APIRoute = async ({ locals, url }) => {
+  const env = (locals as any).runtime?.env ?? {};
+  const db = env.DB;
+  const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+    status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
+  if (!db) return json({ error: 'Binding D1 não configurado.' }, 503);
+
   try {
-    const siteName = url.searchParams.get('site') || 'site';
-    const POSTS_DIR = 'src/content/blog';
-
-    // 1. Lista todos os posts .md
-    const entries = await repoListDir(POSTS_DIR);
-    const postFiles = entries.filter((e) => e.type === 'file' && e.name.endsWith('.md'));
-
-    if (postFiles.length === 0) {
-      return new Response(
-        JSON.stringify({ error: 'Nenhum post encontrado em ' + POSTS_DIR }),
-        { status: 404, headers: { 'Content-Type': 'application/json' } }
-      );
+    const database: Record<string, unknown[]> = {};
+    let databaseBytes = 0;
+    let redactedSettings = 0;
+    for (const table of TABLES) {
+      const result = await db.prepare(`SELECT * FROM ${table} LIMIT ${MAX_ROWS_PER_TABLE + 1}`).all();
+      const rows = (result.results ?? []) as Record<string, unknown>[];
+      if (rows.length > MAX_ROWS_PER_TABLE) {
+        return json({ error: `A tabela ${table} excede ${MAX_ROWS_PER_TABLE} registros. O backup foi cancelado para não gerar uma cópia incompleta.` }, 413);
+      }
+      const safeRows = table === 'app_settings' ? rows.map(safeSettingRow).filter(Boolean) : rows;
+      if (table === 'app_settings') redactedSettings += rows.length - safeRows.length;
+      database[table] = safeRows;
+      databaseBytes += new TextEncoder().encode(JSON.stringify(safeRows)).byteLength;
+      if (databaseBytes > MAX_DATABASE_BYTES) {
+        return json({ error: 'Os dados do D1 excedem 20 MB. O backup foi cancelado para evitar uma cópia incompleta.' }, 413);
+      }
     }
 
+    // Backup D1-only: mídia externa/estática não é copiada nem incluída.
     const zip = new JSZip();
-    const postsFolder = zip.folder('posts')!;
-    const uploadsFolder = zip.folder('uploads')!;
-
-    // 2. Lê posts em paralelo e coleta imagens
-    const allImagePaths = new Set<string>();
-    let postsAdded = 0;
-
-    await Promise.all(
-      postFiles.map(async (entry) => {
-        const content = await repoReadText(entry.path);
-        if (!content) return;
-        postsFolder.file(entry.name, content);
-        postsAdded++;
-        extractImagePaths(content).forEach((p) => allImagePaths.add(p));
-      })
-    );
-
-    // 3. Baixa cada imagem em paralelo (limitado a chunks pra não rate-limit)
-    const imagePathsArr = [...allImagePaths];
-    const imagesIncluded: string[] = [];
-    const imagesMissing: string[] = [];
-    const CHUNK = 8;
-    for (let i = 0; i < imagePathsArr.length; i += CHUNK) {
-      const chunk = imagePathsArr.slice(i, i + CHUNK);
-      await Promise.all(
-        chunk.map(async (imgPath) => {
-          // imgPath começa com /uploads/...
-          // No repo, fica em public/uploads/...
-          const repoPath = `public${imgPath}`;
-          const bin = await repoReadBinary(repoPath);
-          if (!bin) {
-            imagesMissing.push(imgPath);
-            return;
-          }
-          const filename = imgPath.replace(/^\/uploads\//, '');
-          uploadsFolder.file(filename, bin);
-          imagesIncluded.push(imgPath);
-        })
-      );
-    }
-
-    // 4. Manifest
-    const manifest = {
-      msia_export_version: '1.0',
-      exported_at: new Date().toISOString(),
-      source_site: siteName,
+    zip.file('manifest.json', JSON.stringify({
+      version: 4,
+      exportedAt: new Date().toISOString(),
+      schemaVersion: '0004_admin_login_rate_limit',
+      scope: { tables: [...TABLES], mediaIncluded: false },
       counts: {
-        posts: postsAdded,
-        images_included: imagesIncluded.length,
-        images_missing: imagesMissing.length,
+        tables: Object.fromEntries(Object.entries(database).map(([table, rows]) => [table, rows.length])),
+        mediaIncluded: false,
       },
-      images_missing: imagesMissing,
-    };
-    zip.file('manifest.json', JSON.stringify(manifest, null, 2));
+      database,
+      databaseSha256: await sha256(new TextEncoder().encode(JSON.stringify(database))),
+      redactedSettings,
+      media: [],
+      exclusions: ['imagens e arquivos de mídia (não incluídos neste backup D1-only)', 'admin_login_attempts', 'subscribe_rate_limits', 'Cloudflare Worker secrets'],
+    }));
 
-    // 5. Gera o zip
-    const buffer = await zip.generateAsync({
-      type: 'nodebuffer',
-      compression: 'DEFLATE',
-      compressionOptions: { level: 6 },
-    });
-
-    const fname = `msia-${siteName}-posts-${new Date().toISOString().slice(0, 10)}.zip`;
-    return new Response(buffer, {
+    const archive = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 5 } });
+    if (archive.byteLength > MAX_ARCHIVE_BYTES) {
+      return json({ error: 'O ZIP completo excede 25 MB. Nenhum dado foi omitido; será necessário dividir o backup em partes em uma próxima etapa.' }, 413);
+    }
+    const site = (url.searchParams.get('site') || 'clickbanker').toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 40) || 'clickbanker';
+    return new Response(archive, {
       status: 200,
       headers: {
         'Content-Type': 'application/zip',
-        'Content-Disposition': `attachment; filename="${fname}"`,
-        'Content-Length': String(buffer.length),
-        'X-Posts-Count': String(postsAdded),
-        'X-Images-Count': String(imagesIncluded.length),
+        'Content-Disposition': `attachment; filename="${site}-backup-d1.zip"`,
+        'Content-Length': String(archive.byteLength),
+        'X-Backup-Version': '4',
+        'X-Database-Tables': String(TABLES.length),
+        'X-Database-Rows': String(Object.values(database).reduce((sum, rows) => sum + rows.length, 0)),
+        'X-Media-Count': '0',
+        'X-Media-Bytes': '0',
+        'X-Redacted-Settings': String(redactedSettings),
+        'Cache-Control': 'no-store',
       },
     });
-  } catch (err: any) {
-    console.error('[export] erro:', err);
-    return new Response(
-      JSON.stringify({ error: err?.message || 'Erro ao exportar' }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
-    );
+  } catch {
+    return json({ error: 'Não foi possível gerar o backup D1-only. Nenhum dado foi alterado.' }, 500);
   }
 };

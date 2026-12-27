@@ -2,11 +2,9 @@
 import { Save, AlertCircle, Loader2, Plus, Trash2, UserPlus, Image as ImageIcon, Users, X, Edit2 } from 'lucide-react';
 import { triggerToast } from './CmsToaster';
 import { confirmDialog } from './CmsDialog';
-import { githubApi } from '../../lib/adminApi';
 
 export default function AuthorsEditor() {
     const [authors, setAuthors] = useState<any[]>([]);
-    const [fileSha, setFileSha] = useState('');
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -36,44 +34,33 @@ export default function AuthorsEditor() {
     }, [isModalOpen]);
 
     useEffect(() => {
-        githubApi('read', 'src/data/authors.json')
-            .then(data => {
-                const parsed = JSON.parse(data?.content || "{}");
-                setAuthors(Array.isArray(parsed) ? parsed : []);
-                setFileSha(data.sha);
+        fetch('/api/admin/editor-data?type=authors', { cache: 'no-store' })
+            .then(async response => {
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Não foi possível carregar autores.');
+                setAuthors(Array.isArray(data) ? data : []);
             })
-            .catch(err => {
-                if (err.message.includes('404')) setAuthors([]);
-                else setError(err.message);
-            })
+            .catch(err => setError(err.message))
             .finally(() => setLoading(false));
     }, []);
 
-    const saveToGithub = async (list: any[]) => {
+    const saveAuthors = async (list: any[]) => {
         setSaving(true); setError('');
-        triggerToast('Sincronizando arquivo de autores...', 'progress', 20);
+        triggerToast('Salvando equipe no banco de dados...', 'progress', 20);
         try {
-            const data = await githubApi('write', 'src/data/authors.json', {
-                content: JSON.stringify(list, null, 2),
-                sha: fileSha || undefined,
-                message: 'CMS: Update authors.json'
+            const response = await fetch('/api/admin/editor-data', {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'authors', data: list }),
             });
-            setFileSha(data.sha);
-            triggerToast('Equipe sincronizada com sucesso!', 'success', 100);
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Falha ao salvar autores.');
+            triggerToast('Equipe salva no D1!', 'success', 100);
         } catch (err: any) {
             setError(err.message);
             triggerToast(`Erro: ${err.message}`, 'error');
         } finally {
             setSaving(false);
         }
-    };
-
-    const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onloadend = () => setTempAuthor({ ...tempAuthor, avatar: reader.result as string });
-        reader.readAsDataURL(file);
     };
 
     const saveModalAuthor = async () => {
@@ -85,7 +72,7 @@ export default function AuthorsEditor() {
         setIsModalOpen(false);
         setTempAuthor(null);
         setEditingIndex(null);
-        await saveToGithub(arr);
+        await saveAuthors(arr);
     };
 
     const removeAuthor = async (index: number) => {
@@ -93,7 +80,7 @@ export default function AuthorsEditor() {
         const arr = [...authors];
         arr.splice(index, 1);
         setAuthors(arr);
-        await saveToGithub(arr);
+        await saveAuthors(arr);
     };
 
     if (loading) return (
@@ -197,22 +184,18 @@ export default function AuthorsEditor() {
                             <button onClick={() => setIsModalOpen(false)} aria-label="Fechar modal" className="w-10 h-10 min-h-[44px] min-w-[44px] flex items-center justify-center text-ink-faint hover:text-ink hover:bg-elev rounded transition-colors"><X className="w-4 h-4" aria-hidden="true" /></button>
                         </div>
                         <div className="p-6 overflow-y-auto max-h-[70vh] flex flex-col gap-6">
-                            <label aria-label="Foto do autor — clique para fazer upload" className="w-28 h-28 rounded-full overflow-hidden border-4 border-border shadow-inner bg-elev flex flex-col items-center justify-center mx-auto relative group cursor-pointer">
-                                <input type="file" accept="image/*" className="hidden" aria-label="Selecionar foto do autor" onChange={handleImageUpload} />
-                                {tempAuthor.avatar ? (
-                                    <>
-                                        <img src={tempAuthor.avatar} alt="Avatar" className="absolute inset-0 w-full h-full object-cover group-hover:opacity-40 transition-opacity" />
-                                        <div className="absolute inset-0 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <ImageIcon className="w-8 h-8 text-ink drop-shadow-md" />
-                                        </div>
-                                    </>
-                                ) : (
-                                    <div className="flex flex-col items-center text-ink-faint group-hover:text-primary transition-colors">
-                                        <ImageIcon className="w-8 h-8 mb-1" />
-                                        <span className="text-[9px] font-black uppercase tracking-wider">Upload PNG</span>
-                                    </div>
-                                )}
-                            </label>
+                            <div className="space-y-2">
+                                <label className="block text-xs font-black text-ink-faint uppercase tracking-widest text-center">URL da foto do autor (HTTPS)</label>
+                                <input
+                                    type="text"
+                                    placeholder="https://exemplo.com/foto.jpg ou /uploads/images/foto.jpg"
+                                    value={tempAuthor.avatar || ''}
+                                    onChange={e => setTempAuthor({ ...tempAuthor, avatar: e.target.value })}
+                                    className="w-full bg-elev border border-border rounded-md px-4 py-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-primary/30 text-center"
+                                />
+                                <p className="text-[11px] text-ink-faint text-center">Upload direto está desativado sem R2. Use uma URL HTTPS ou um arquivo estático em /public.</p>
+                                {tempAuthor.avatar && <img src={tempAuthor.avatar} alt="Prévia do avatar" className="w-28 h-28 rounded-full object-cover border-4 border-border mx-auto" />}
+                            </div>
                             <div className="space-y-4 w-full">
                                 {[
                                     { key: 'name', label: 'Nome Completo', placeholder: 'Ex: João da Silva', type: 'text' },

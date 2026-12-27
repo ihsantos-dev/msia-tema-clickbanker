@@ -1,4 +1,5 @@
 ---
+export const prerender = false;
 import LandingLayout from '../../layouts/LandingLayout.astro';
 import LandingPage from '../../components/lp/LandingPage.astro';
 import PromoBarLP from '../../components/lp/widgets/PromoBarLP.astro';
@@ -8,63 +9,59 @@ import { readData } from '../../lib/readData';
 import { findLandingBySlug, hexToRgbTriplet, findFontOption, resolveLandingThumbnail } from '../../lib/landingPages';
 import { findProductBySlug, type Product } from '../../lib/products';
 
-export async function getStaticPaths() {
-  const landings = readData('landingPages.json', []) as any[];
-  const list = Array.isArray(landings) ? landings : [];
-  return list
-    .filter(lp => lp.published !== false)
-    .map(lp => ({
-      params: { slug: lp.slug },
-      props: { slug: lp.slug },
-    }));
+const { slug } = Astro.params;
+const env = (Astro.locals as any).runtime?.env ?? {};
+const db = env.DB;
+let lp: any = null;
+let product: Product | null = null;
+let foundInD1 = false;
+
+if (db) {
+  foundInD1 = true;
+  try {
+    const row = await db.prepare('SELECT data_json FROM landing_pages WHERE slug=? AND published=1').bind(slug).first();
+    if (row?.data_json) {
+      foundInD1 = true;
+      const parsed = JSON.parse(row.data_json);
+      lp = findLandingBySlug([parsed], slug);
+      if (lp) {
+        const productRow = await db.prepare('SELECT data_json FROM products WHERE slug=? AND active=1').bind(lp.productSlug).first();
+        if (productRow?.data_json) {
+          const parsedProduct = JSON.parse(productRow.data_json) as Product;
+          product = findProductBySlug([parsedProduct], lp.productSlug);
+        }
+      }
+    }
+  } catch {
+    lp = null;
+    product = null;
+  }
 }
 
-const { slug } = Astro.props;
-const landings = readData('landingPages.json', []) as any[];
-const products = readData('products.json', []) as Product[];
-
-const lp = findLandingBySlug(Array.isArray(landings) ? landings : [], slug);
-const product = lp ? findProductBySlug(Array.isArray(products) ? products : [], lp.productSlug) : null;
+if (!foundInD1) {
+  const landings = readData('landingPages.json', []) as any[];
+  const products = readData('products.json', []) as Product[];
+  lp = findLandingBySlug(Array.isArray(landings) ? landings : [], slug || '');
+  product = lp ? findProductBySlug(Array.isArray(products) ? products : [], lp.productSlug) : null;
+}
 
 if (!lp || !product) {
   return Astro.redirect('/404');
 }
 
-const heroBlock = lp.blocks.find(b => b.type === 'hero');
+const heroBlock = lp.blocks.find((b: any) => b.type === 'hero');
 const heroData: any = heroBlock?.data || {};
-
-const seoTitle = lp.seo.title || `${product.name} — ${heroData.headline || ''}`.replace(/[—\-]\s*$/, '').trim();
+const seoTitle = lp.seo.title || `${product.name} — ${heroData.headline || ''}`.replace(/[—\\-]\\s*$/, '').trim();
 const seoDesc = lp.seo.description || heroData.subheadline || product.blurb || '';
 const seoImage = resolveLandingThumbnail(lp, product.image) || '';
-
-// Cor primária customizada (se houver) sobrescreve a global via CSS var inline
 const customPrimary = lp.primaryColor ? hexToRgbTriplet(lp.primaryColor) : null;
-
-// Fonte customizada (opcional)
 const fontOption = findFontOption(lp.fontFamily);
 const fontImportUrl = fontOption.importUrl || null;
 const fontStack = lp.fontFamily ? fontOption.cssStack : null;
 ---
-
-<LandingLayout
-  title={seoTitle}
-  description={seoDesc}
-  image={seoImage}
-  primaryOverride={customPrimary}
-  fontImportUrl={fontImportUrl}
-  fontStack={fontStack}
->
-  {lp.widgets?.promoBar?.enabled && (
-    <PromoBarLP widget={lp.widgets.promoBar} product={product} />
-  )}
-
+<LandingLayout title={seoTitle} description={seoDesc} image={seoImage} primaryOverride={customPrimary} fontImportUrl={fontImportUrl} fontStack={fontStack}>
+  {lp.widgets?.promoBar?.enabled && <PromoBarLP widget={lp.widgets.promoBar} product={product} />}
   <LandingPage lp={lp} product={product} />
-
-  {lp.widgets?.socialProof?.enabled && (
-    <SocialProofPopup widget={lp.widgets.socialProof} product={product} />
-  )}
-
-  {lp.widgets?.exitPopup?.enabled && (
-    <ExitPopup widget={lp.widgets.exitPopup} product={product} />
-  )}
+  {lp.widgets?.socialProof?.enabled && <SocialProofPopup widget={lp.widgets.socialProof} product={product} />}
+  {lp.widgets?.exitPopup?.enabled && <ExitPopup widget={lp.widgets.exitPopup} product={product} />}
 </LandingLayout>

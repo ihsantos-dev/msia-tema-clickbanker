@@ -9,5 +9,4 @@ function redirectResponse() {
     headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     return new Response(null, { status: 302, headers });
 }
-export const GET: APIRoute = async () => redirectResponse();
 export const POST: APIRoute = async () => redirectResponse();

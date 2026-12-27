@@ -10,12 +10,28 @@
  *   [affiliate-compare:slug1,slug2] — cards comparativos lado a lado
  */
 import { readData } from '../../lib/readData';
+import { readRuntimeSetting } from '../../lib/runtimeSettings';
 
 const pluginsConfig = readData('pluginsConfig.json', {}) as any;
-const config = pluginsConfig?.affiliates;
+const legacyConfig = pluginsConfig?.affiliates ?? {};
+const config = await readRuntimeSetting(Astro.locals, 'affiliates', legacyConfig);
 
 const enabled = config?.enabled === true;
-const products = enabled ? readData('affiliateProducts.json', []) as any[] : [];
+let products: any[] = [];
+const db = (Astro.locals as any).runtime?.env?.DB;
+if (enabled && db) {
+  try {
+    const result = await db.prepare('SELECT data_json FROM affiliate_products WHERE enabled=1 ORDER BY updated_at DESC').all();
+    products = (result.results ?? []).flatMap((row: any) => {
+      try { const item = JSON.parse(row.data_json); return item && typeof item === 'object' ? [item] : []; }
+      catch { return []; }
+    });
+  } catch {
+    products = readData('affiliateProducts.json', []) as any[];
+  }
+} else if (enabled) {
+  products = readData('affiliateProducts.json', []) as any[];
+}
 const activeProducts = products.filter((p: any) => p.enabled !== false);
 ---
 

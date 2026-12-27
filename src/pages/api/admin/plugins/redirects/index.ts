@@ -5,9 +5,37 @@
  * redirects table, so changes take effect without a Vercel config commit.
  */
 import type { APIRoute } from 'astro';
-import { sanitizeRedirects, toPath } from '../../../../../lib/vercelJson';
+import { toPath } from '../../../../../lib/vercelJson';
 
 export const prerender = false;
+
+const MAX_BODY_BYTES = 1_000_000;
+async function readJsonBody(request: Request): Promise<unknown> {
+    const declared = Number(request.headers.get('content-length') || 0);
+    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw new RangeError('payload-too-large');
+    if (!request.body) throw new Error('Corpo vazio.');
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            total += value.byteLength;
+            if (total > MAX_BODY_BYTES) {
+                await reader.cancel();
+                throw new RangeError('payload-too-large');
+            }
+            chunks.push(value);
+        }
+    } finally { reader.releaseLock(); }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    try { return JSON.parse(new TextDecoder().decode(bytes)); }
+    catch { throw new Error('JSON inválido.'); }
+}
+
 
 type RuntimeEnv = { DB?: D1Database };
 
@@ -26,23 +54,57 @@ function json(data: unknown, status = 200): Response {
     });
 }
 
+function normalizeDestination(value: unknown): string {
+    const raw = String(value ?? '').trim();
+    if (!raw || raw.length > 2048 || /[\u0000-\u001f\u007f\\]/.test(raw)) {
+        throw new Error('Destino inválido.');
+    }
+
+    if (/^https?:\/\//i.test(raw)) {
+        let url: URL;
+        try {
+            url = new URL(raw);
+        } catch {
+            throw new Error('URL externa inválida.');
+        }
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+            throw new Error('A URL externa deve usar HTTP(S) e não pode conter credenciais.');
+        }
+        return url.toString();
+    }
+
+    if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith('//')) {
+        throw new Error('O destino deve ser um caminho interno ou uma URL HTTP(S) válida.');
+    }
+
+    const path = toPath(raw);
+    if (!path.startsWith('/') || path.startsWith('//')) {
+        throw new Error('O destino interno deve começar com uma única barra /.');
+    }
+    return path;
+}
+
 function normalizeAndValidate(input: unknown) {
     if (!Array.isArray(input)) throw new Error('Envie uma lista de redirecionamentos.');
     if (input.length > 500) throw new Error('O limite é de 500 redirecionamentos.');
 
-    const sanitized = sanitizeRedirects(input);
     const seen = new Set<string>();
 
-    return sanitized.map((item: any) => {
-        const from = toPath(String(item?.from ?? '').trim());
-        const to = toPath(String(item?.to ?? '').trim());
+    return input.map((item: any) => {
+        const fromRaw = String(item?.from ?? '').trim();
+        if (!fromRaw || fromRaw.length > 2048 || /[\u0000-\u001f\u007f\\]/.test(fromRaw)) {
+            throw new Error('Origem inválida.');
+        }
+        if (/^https?:\/\//i.test(fromRaw) || /^[a-z][a-z0-9+.-]*:/i.test(fromRaw) || fromRaw.startsWith('//')) {
+            throw new Error('A origem deve ser um caminho interno.');
+        }
+
+        const from = toPath(fromRaw);
+        const to = normalizeDestination(item?.to);
         const status = Number(item?.type ?? 301);
 
         if (!from || !from.startsWith('/') || from.startsWith('//')) {
             throw new Error('A origem deve ser um caminho interno iniciado por /.');
-        }
-        if (!to || (!to.startsWith('/') && !/^https?:\/\//i.test(to))) {
-            throw new Error('O destino deve ser um caminho interno ou uma URL HTTP(S).');
         }
         if (![301, 302, 307, 308].includes(status)) {
             throw new Error('Código de redirecionamento inválido.');
@@ -87,7 +149,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
     if (!db) return json({ error: 'Binding D1 (DB) não configurado.' }, 503);
 
     try {
-        const body = await request.json();
+        const body = await readJsonBody(request);
         const redirects = normalizeAndValidate(body);
         const statements = [
             db.prepare('DELETE FROM redirects'),
@@ -100,6 +162,7 @@ export const PUT: APIRoute = async ({ request, locals }) => {
         await db.batch(statements);
         return json({ success: true, count: redirects.length });
     } catch (err: any) {
+        if (err instanceof RangeError) return json({ error: 'A lista de redirecionamentos excede 1 MB.' }, 413);
         return json({ error: err?.message || 'Não foi possível salvar os redirecionamentos.' }, 400);
     }
 };

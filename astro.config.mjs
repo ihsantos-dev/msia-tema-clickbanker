@@ -7,7 +7,9 @@ import sitemap from '@astrojs/sitemap';
 export default defineConfig({
     site: process.env.SITE_URL || 'https://example.com',
     output: 'server',
-    adapter: cloudflare(),
+    // O site usa imagens HTTPS/assets estáticos diretamente; não precisa do otimizador Sharp.
+    // Passthrough evita processar AVIF não confiável no runtime/build.
+    adapter: cloudflare({ imageService: 'passthrough' }),
     integrations: [
         react(),
         tailwind({ applyBaseStyles: false }),

@@ -7,10 +7,12 @@ const cookieHeader = Astro.request.headers.get('cookie') || '';
 const cookies = Object.fromEntries(
     cookieHeader.split(';').map(c => {
         const [k, ...v] = c.trim().split('=');
-        return [k, decodeURIComponent(v.join('='))];
+        try { return [k, decodeURIComponent(v.join('='))]; }
+        catch { return [k, '']; }
     })
 );
-const valid = await validateSession(cookies['admin_session']);
+const env = (Astro.locals as any).runtime?.env ?? {};
+const valid = await validateSession(cookies['admin_session'], env.ADMIN_SESSION_SECRET);
 if (valid) return Astro.redirect('/admin');
 ---
 <!DOCTYPE html>

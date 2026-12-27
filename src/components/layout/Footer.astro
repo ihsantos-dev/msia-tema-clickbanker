@@ -1,11 +1,14 @@
 ---
 import { readData } from '../../lib/readData';
+import { readRuntimeSetting } from '../../lib/runtimeSettings';
 import { normalizeCategories, collectOrphanCategories } from '../../lib/categorySlug';
 import { getCollection } from 'astro:content';
 
-const siteConfig = readData('siteConfig.json');
-const menuItems: any[] = readData('menu.json', { items: [] }).items || [];
-const homeData = readData<any>('home.json', {});
+const siteConfig = await readRuntimeSetting(Astro.locals, 'siteConfig', readData('siteConfig.json'));
+const menuData = await readRuntimeSetting<any>(Astro.locals, 'menu', readData('menu.json', { items: [] }));
+const menuItems: any[] = Array.isArray(menuData?.items) ? menuData.items : [];
+const homeData = await readRuntimeSetting<any>(Astro.locals, 'home', readData<any>('home.json', {}));
+const categoriesData = await readRuntimeSetting<any[]>(Astro.locals, 'categories', readData('categories.json', []));
 const footerCfg = homeData?.footer || {};
 const navLabel = footerCfg.navLabel || 'navigation';
 const topicsLabel = footerCfg.topicsLabel || 'topics';
@@ -14,7 +17,6 @@ const privacyLabel = footerCfg.privacyLabel || 'privacy';
 const termsLabel = footerCfg.termsLabel || 'terms';
 
 const posts = await getCollection('blog');
-const categoriesData = readData('categories.json', []);
 const registered = normalizeCategories(categoriesData);
 const postCats = [...new Set(posts.map(p => p.data.category).filter(Boolean))];
 const orphans = collectOrphanCategories(postCats, registered);

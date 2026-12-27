@@ -20,7 +20,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const env = (locals as any).runtime?.env ?? {};
   if (!await validateSession(
     request.headers.get('cookie')?.split(';').map(v => v.trim()).find(v => v.startsWith('admin_session='))?.slice('admin_session='.length),
-    env.ADMIN_SECRET,
+    env.ADMIN_SESSION_SECRET,
   )) return json({ error: 'Não autorizado.' }, 401);
 
   const db = env.DB as D1 | undefined;

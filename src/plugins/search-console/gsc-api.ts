@@ -2,10 +2,9 @@
  * gsc-api.ts — Google Search Console API client
  *
  * Autenticação via Service Account (JWT → OAuth2 token).
- * Sem dependências externas — usa node:crypto para assinar RS256.
+ * Assinatura RS256 com Web Crypto, compatível com Cloudflare Workers.
  */
 
-import { createSign } from 'node:crypto';
 
 export interface GSCCredentials {
     client_email: string;
@@ -21,28 +20,42 @@ export interface SearchAnalyticsRow {
     position: number;
 }
 
-/** Cria JWT assinado com RS256 para autenticar no Google OAuth2 */
-function createJWT(credentials: GSCCredentials): string {
-    const header = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
+function base64Url(bytes: Uint8Array): string {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+function pemToBytes(pem: string): Uint8Array {
+    const encoded = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, '');
+    const binary = atob(encoded);
+    return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+
+/** Cria JWT RS256 usando Web Crypto, compatível com Cloudflare Workers. */
+async function createJWT(credentials: GSCCredentials): Promise<string> {
+    const encoder = new TextEncoder();
+    const header = base64Url(encoder.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
     const now = Math.floor(Date.now() / 1000);
-    const payload = Buffer.from(JSON.stringify({
+    const payload = base64Url(encoder.encode(JSON.stringify({
         iss: credentials.client_email,
         scope: 'https://www.googleapis.com/auth/webmasters.readonly',
         aud: 'https://oauth2.googleapis.com/token',
         exp: now + 3600,
         iat: now,
-    })).toString('base64url');
-
+    })));
     const signingInput = `${header}.${payload}`;
-    const sign = createSign('RSA-SHA256');
-    sign.update(signingInput);
-    const signature = sign.sign(credentials.private_key, 'base64url');
-    return `${signingInput}.${signature}`;
+    const key = await crypto.subtle.importKey(
+        'pkcs8', pemToBytes(credentials.private_key),
+        { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']
+    );
+    const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, encoder.encode(signingInput));
+    return `${signingInput}.${base64Url(new Uint8Array(signature))}`;
 }
 
 /** Troca JWT por access token OAuth2 */
 export async function getAccessToken(credentials: GSCCredentials): Promise<string> {
-    const jwt = createJWT(credentials);
+    const jwt = await createJWT(credentials);
     const res = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

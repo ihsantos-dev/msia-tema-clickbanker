@@ -1,0 +1,60 @@
+name: Reconcile Workers AI branch with D1 redirects
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/cloudflare-workers-ai-content
+
+permissions:
+  contents: write
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Workers AI branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/cloudflare-workers-ai-content
+          fetch-depth: 0
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Fetch current D1 redirects branch
+        run: git fetch origin feat/cloudflare-d1-redirects
+      - name: Merge D1 redirects into Workers AI
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git merge --no-edit -X ours origin/feat/cloudflare-d1-redirects; then
+            echo "Merge completed without conflicts."
+          else
+            conflicts="$(git diff --name-only --diff-filter=U)"
+            if [ "$conflicts" != "bun.lock" ]; then
+              echo "Unexpected merge conflicts:"
+              git status --short
+              exit 1
+            fi
+            # Keep this branch's npm package-lock.json; bun.lock is intentionally absent.
+            git rm -f bun.lock
+            git commit --no-edit
+          fi
+      - name: Regenerate npm lockfile from package.json
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Verify npm lockfile install and Astro build
+        run: |
+          npm ci --no-audit --no-fund --legacy-peer-deps
+          npm run build
+      - name: Commit synchronized lockfile
+        run: |
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: synchronize npm lockfile after Cloudflare merge"
+          fi
+      - name: Push reconciled branch
+        run: git push origin HEAD:feat/cloudflare-workers-ai-content

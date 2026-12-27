@@ -3,8 +3,10 @@ import GoogleTag from '../google-tag/GoogleTag.astro';
 import MetaPixel from '../meta-pixel/MetaPixel.astro';
 import AdSenseHead from '../adsense/AdSenseHead.astro';
 import CustomCodeHead from '../custom-code/CustomCodeHead.astro';
+
+const { settings = {} } = Astro.props;
 ---
-<GoogleTag />
-<MetaPixel />
+<GoogleTag settings={settings} />
+<MetaPixel settings={settings} />
 <AdSenseHead />
-<CustomCodeHead />
+<CustomCodeHead settings={settings} />

@@ -1,22 +1,33 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "clickbanker",
-  "main": "./dist/_worker.js/index.js",
+  "main": "./src/worker.ts",
   "compatibility_date": "2026-12-25",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS"
   },
   "vars": {
-    "SITE_URL": "https://example.com"
+    "SITE_URL": "https://clickbanker.ihsantosbitcoin.workers.dev",
+    "AI_TEXT_MODEL": "@cf/google/gemma-4-26b-a4b-it"
+  },
+  "ai": {
+    "binding": "AI"
   },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "clickbanker-db",
-      "database_id": "REPLACE_WITH_REAL_D1_DATABASE_ID",
+      "database_id": "49dfbd55-83d5-4e9c-b855-5369f89fb0cb",
       "migrations_dir": "migrations"
     }
-  ]
+  ],
+  "triggers": {
+    "crons": [
+      "*/15 * * * *"
+    ]
+  }
 }

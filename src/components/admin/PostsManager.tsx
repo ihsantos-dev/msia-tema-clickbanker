@@ -2,10 +2,10 @@
 import { FileText, Plus, Search, Loader2, Trash2, Edit3, AlertCircle, Save, ChevronUp, ChevronDown, Check, X, ExternalLink } from 'lucide-react';
 import { triggerToast } from './CmsToaster';
 import { confirmDialog } from './CmsDialog';
-import { githubApi } from '../../lib/adminApi';
 import { normalizeCategories } from '../../lib/categorySlug';
+import { marked } from 'marked';
 
-export default function PostsManager() {
+export default function PostsManager({ legacyPosts = [] }: { legacyPosts?: any[] }) {
     const [posts, setPosts] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -22,6 +22,8 @@ export default function PostsManager() {
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const [selectedPosts, setSelectedPosts] = useState<string[]>([]);
     const [quickEditError, setQuickEditError] = useState('');
+    const [importingLegacy, setImportingLegacy] = useState(false);
+    const [legacyImportCount, setLegacyImportCount] = useState(0);
     const itemsPerPage = 20;
 
     useEffect(() => { fetchInitialData(); }, []);
@@ -30,74 +32,76 @@ export default function PostsManager() {
     const fetchInitialData = async () => {
         setLoading(true);
         try {
-            let allCategories = new Set<string>();
-
-            const [authRes, catRes, postsRes] = await Promise.allSettled([
-                githubApi('read', 'src/data/authors.json'),
-                githubApi('read', 'src/data/categories.json'),
-                githubApi('list', 'src/content/blog'),
+            const [authRes, catRes, response] = await Promise.all([
+                fetch('/api/admin/editor-data?type=authors', { cache: 'no-store' }),
+                fetch('/api/admin/editor-data?type=categories', { cache: 'no-store' }),
+                fetch('/api/admin/posts', { cache: 'no-store' }),
             ]);
-
-            if (authRes.status === 'fulfilled' && authRes.value?.content) {
-                try {
-                    const parsed = JSON.parse(authRes.value?.content || "{}");
-                    if (Array.isArray(parsed)) setAuthors(parsed);
-                } catch {}
-            }
-
-            if (catRes.status === 'fulfilled' && catRes.value?.content) {
-                try {
-                    const parsedCats = JSON.parse(catRes.value?.content || "[]");
-                    // Schema novo {name,slug}[] OU legacy string[] — só pegamos os names
-                    normalizeCategories(parsedCats).forEach((c) => allCategories.add(c.name));
-                } catch {}
-            }
-
-            if (postsRes.status === 'fulfilled') {
-                const data = postsRes.value;
-                const mdFiles = Array.isArray(data.data) ? data.data.filter((f: any) => f.name.endsWith('.md')) : [];
-
-                const enriched: any[] = [];
-                await Promise.all(mdFiles.map(async (f: any) => {
-                    const fileData = await githubApi('read', f.path).catch(() => null);
-                    if (!fileData) return;
-                    const text = fileData.content || '';
-                    const match = text.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
-                    let title = f.name, category = 'Geral', author = '', pubDate = '', draft = false, description = '', heroImage = '';
-                    const slug = f.name.replace('.md', '');
-                    if (match) {
-                        const fm = match[1];
-                        const extract = (key: string) => { const m = fm.match(new RegExp(`${key}:\\s*(?:"([^"]*)"|'([^']*)'|([^\\n\\r]+))`)); return m ? (m[1] || m[2] || m[3] || '').trim() : ''; };
-                        title = extract('title') || f.name; category = extract('category') || 'Geral'; author = extract('author'); pubDate = extract('pubDate'); draft = extract('draft') === 'true'; description = extract('description'); heroImage = extract('heroImage');
-                        if (category) allCategories.add(category);
-                    }
-                    enriched.push({ ...f, sha: fileData.sha || f.sha, title, category, author, pubDate, draft, description, heroImage, slug, rawBody: match ? match[2] : text });
-                }));
-
-                setPosts(enriched);
-                if (allCategories.size > 0) setDynamicCategories(Array.from(allCategories));
-            }
-        } catch (err: any) {
-            setError(err.message);
-        } finally {
-            setLoading(false);
-        }
+            if (authRes.ok) { const parsed = await authRes.json(); if (Array.isArray(parsed)) setAuthors(parsed); }
+            const allCategories = new Set<string>();
+            if (catRes.ok) normalizeCategories(await catRes.json()).forEach(c => allCategories.add(c.name));
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Não foi possível carregar os artigos do D1.');
+            const enriched = (Array.isArray(data) ? data : []).map((p: any) => {
+                if (p.category) allCategories.add(p.category);
+                return { ...p, sha: p.slug, path: p.slug, rawBody: p.content || '' };
+            });
+            setPosts(enriched);
+            const existing = new Set(enriched.map((p: any) => p.slug));
+            setLegacyImportCount(legacyPosts.filter((p: any) => !existing.has(p.slug)).length);
+            if (allCategories.size) setDynamicCategories(Array.from(allCategories));
+        } catch (err: any) { setError(err.message || 'Erro ao carregar artigos.'); }
+        finally { setLoading(false); }
     };
 
-    const handleDelete = async (path: string, sha: string, name: string) => {
+    const importLegacyPosts = async () => {
+        if (!legacyImportCount || importingLegacy) return;
+        setImportingLegacy(true);
+        let imported = 0, skipped = 0;
+        try {
+            const existing = new Set(posts.map((p: any) => p.slug));
+            for (const entry of legacyPosts) {
+                if (existing.has(entry.slug)) { skipped++; continue; }
+                const data = entry.data || {};
+                const rawBody = String(entry.body || '');
+                const html = /^\\s*</.test(rawBody.trim()) ? rawBody : String(await marked.parse(rawBody));
+                const payload = {
+                    slug: entry.slug, title: data.title || entry.slug, description: data.description || '',
+                    pubDate: data.pubDate ? new Date(data.pubDate).toISOString() : new Date().toISOString(),
+                    updatedDate: data.updatedDate ? new Date(data.updatedDate).toISOString() : null,
+                    heroImage: data.heroImage || '', category: data.category || '', author: data.author || '',
+                    draft: data.draft === true, content: html,
+                    metadata: {
+                        productSlug: data.productSlug, comparedProductSlugs: data.comparedProductSlugs || [],
+                        featuredProductSlugs: data.featuredProductSlugs || [], affiliate: data.affiliate !== false,
+                        videoUrl: data.videoUrl || '', videoPosition: data.videoPosition || 'after-hero',
+                    },
+                };
+                const response = await fetch('/api/admin/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                if (response.ok) imported++;
+                else skipped++;
+            }
+            triggerToast(`Importação concluída: ${imported} artigos importados; ${skipped} ignorados.`, 'success');
+            await fetchInitialData();
+        } catch (error: any) {
+            triggerToast(error.message || 'Falha ao importar artigos antigos.', 'error');
+        } finally { setImportingLegacy(false); }
+    };
+
+    const handleDelete = async (slug: string, _sha: string, name: string) => {
         if (!(await confirmDialog({ title: `Excluir "${name}"?`, message: 'Esta ação não pode ser desfeita.', confirmLabel: 'Excluir', danger: true }))) return;
         try {
-            await githubApi('delete', path, { sha, message: `CMS: Excluindo post ${name}` });
-            setPosts(posts.filter(f => f.sha !== sha));
+            const response = await fetch(`/api/admin/posts/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Falha ao excluir.');
+            setPosts(current => current.filter(p => p.slug !== slug));
             triggerToast(`Artigo "${name}" excluído.`, 'success');
-        } catch (err: any) {
-            triggerToast(`Não foi possível excluir "${name}". Verifique sua conexão e tente novamente.`, 'error');
-        }
+        } catch (err: any) { triggerToast(err.message || `Não foi possível excluir "${name}".`, 'error'); }
     };
 
     const handleQuickAction = (post: any) => {
         setEditingSha(post.sha);
-        setQuickEditData({ title: post.title, slug: post.slug, pubDate: post.pubDate ? new Date(post.pubDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0], author: post.author, category: post.category, draft: post.draft, _oldSlug: post.slug, _oldPath: post.path, _sha: post.sha, description: post.description, heroImage: post.heroImage, rawBody: post.rawBody });
+        setQuickEditData({ title: post.title, slug: post.slug, pubDate: post.pubDate ? new Date(post.pubDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0], author: post.author, category: post.category, draft: post.draft, _oldSlug: post.slug, _oldPath: post.path, _sha: post.sha, description: post.description, heroImage: post.heroImage, rawBody: post.rawBody, metadata: post.metadata });
     };
 
     /**
@@ -108,8 +112,8 @@ export default function PostsManager() {
      */
     const createSlugRedirect = async (oldSlug: string, newSlug: string) => {
         try {
-            const cfgRes = await githubApi('read', 'src/data/siteConfig.json').catch(() => null);
-            const cfg = cfgRes?.content ? JSON.parse(cfgRes.content) : {};
+            const cfgRes = await fetch('/api/admin/editor-data?type=siteConfig', { cache: 'no-store' });
+            const cfg = cfgRes.ok ? await cfgRes.json() : {};
             const prefix = String(cfg.postUrlPrefix || '').replace(/^\/+|\/+$/g, '');
             const oldUrl = prefix ? `/${prefix}/${oldSlug}` : `/${oldSlug}`;
             const newUrl = prefix ? `/${prefix}/${newSlug}` : `/${newSlug}`;
@@ -139,36 +143,30 @@ export default function PostsManager() {
 
     const saveQuickEdit = async () => {
         setQuickEditError('');
-        if (!quickEditData.title || !quickEditData.slug) {
-            setQuickEditError('Preencha o título e a URL do artigo. Ambos são obrigatórios.');
-            return;
-        }
-        if (quickEditData.slug !== quickEditData._oldSlug && posts.some(p => p.slug === quickEditData.slug && p.sha !== quickEditData._sha)) {
-            setQuickEditError('Essa URL já está em uso por outro artigo. Escolha uma diferente.');
-            return;
+        if (!quickEditData.title || !quickEditData.slug) { setQuickEditError('Preencha o título e a URL do artigo.'); return; }
+        if (quickEditData.slug !== quickEditData._oldSlug && posts.some(p => p.slug === quickEditData.slug)) {
+            setQuickEditError('Essa URL já está em uso por outro artigo.'); return;
         }
         setSaving(true);
         try {
-            const targetPath = `src/content/blog/${quickEditData.slug}.md`;
-            const markdown = `---\ntitle: "${quickEditData.title.replace(/"/g, '\\"')}"\ndescription: "${(quickEditData.description || '').replace(/"/g, '\\"')}"\npubDate: "${quickEditData.pubDate}"\nheroImage: "${quickEditData.heroImage || ''}"\ncategory: "${quickEditData.category}"\nauthor: "${quickEditData.author}"\ndraft: ${quickEditData.draft}\n---\n${quickEditData.rawBody}`;
-
+            const payload = {
+                slug: quickEditData.slug, title: quickEditData.title, description: quickEditData.description || '',
+                pubDate: quickEditData.pubDate, heroImage: quickEditData.heroImage || '',
+                category: quickEditData.category || '', author: quickEditData.author || '',
+                draft: quickEditData.draft === true, content: quickEditData.rawBody || '',
+                metadata: quickEditData.metadata || {},
+            };
+            const updated = await fetch(`/api/admin/posts/${encodeURIComponent(quickEditData._oldSlug)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+            const updatedData = await updated.json();
+            if (!updated.ok) throw new Error(updatedData.error || 'Não foi possível atualizar o artigo.');
             if (quickEditData.slug !== quickEditData._oldSlug) {
-                await githubApi('write', targetPath, { content: markdown, message: `CMS: Renomeando ${quickEditData.slug}` });
-                await githubApi('delete', quickEditData._oldPath, { sha: quickEditData._sha, message: 'CMS: Apagando slug antigo' });
-                // Cria redirect 301 automaticamente pra preservar SEO/backlinks
                 await createSlugRedirect(quickEditData._oldSlug, quickEditData.slug);
-                triggerToast(`Artigo renomeado para "${quickEditData.slug}" — redirect 301 criado automaticamente.`, 'success');
-            } else {
-                await githubApi('write', targetPath, { content: markdown, sha: quickEditData._sha, message: `CMS: Edição Rápida ${quickEditData.slug}` });
-                triggerToast('Artigo atualizado com sucesso!', 'success');
-            }
+                triggerToast('Artigo renomeado e redirecionamento criado.', 'success');
+            } else triggerToast('Artigo atualizado no D1!', 'success');
             setEditingSha(null);
             fetchInitialData();
-        } catch (e: any) {
-            triggerToast(`Erro: ${e.message}`, 'error');
-        } finally {
-            setSaving(false);
-        }
+        } catch (e: any) { triggerToast(`Erro: ${e.message}`, 'error'); }
+        finally { setSaving(false); }
     };
 
     // Filtering & sorting
@@ -215,9 +213,17 @@ export default function PostsManager() {
                     <h2 className="text-lg font-bold text-ink">Artigos do Blog</h2>
                     <p className="text-xs font-bold text-ink-muted uppercase tracking-widest mt-1">{posts.length} artigos no total</p>
                 </div>
-                <a href="/admin/posts/new" className="bg-primary hover:bg-primary text-white px-6 py-3 rounded-md font-bold flex items-center gap-2 shadow-lg shadow-none/25 hover:-translate-y-0.5 transition-all">
-                    <Plus className="w-5 h-5" /> Novo Artigo
-                </a>
+                <div className="flex flex-wrap items-center gap-2">
+                    {legacyImportCount > 0 && (
+                        <button type="button" onClick={importLegacyPosts} disabled={importingLegacy} className="border border-primary/30 text-primary px-4 py-3 rounded-md font-bold flex items-center gap-2 disabled:opacity-50">
+                            {importingLegacy ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
+                            Importar antigos ({legacyImportCount})
+                        </button>
+                    )}
+                    <a href="/admin/posts/new" className="bg-primary hover:bg-primary text-white px-6 py-3 rounded-md font-bold flex items-center gap-2 shadow-lg shadow-none/25 hover:-translate-y-0.5 transition-all">
+                        <Plus className="w-5 h-5" /> Novo Artigo
+                    </a>
+                </div>
             </div>
 
             {error && <div role="alert" className="p-5 bg-red-100/50 text-red-700 rounded-lg font-bold border border-red-200"><AlertCircle className="w-5 h-5 inline mr-2 -mt-1" aria-hidden="true" /> {error}</div>}
@@ -283,7 +289,7 @@ export default function PostsManager() {
                             </thead>
                             <tbody className="divide-y divide-border">
                                 {paginated.map(post => (
-                                    <React.Fragment key={post.sha}>
+                                    <React.Fragment key={post.slug}>
                                         <tr className="hover:bg-elev transition-colors">
                                             <td className="py-4 px-4"><input type="checkbox" aria-label={`Selecionar artigo: ${post.title}`} className="rounded" checked={selectedPosts.includes(post.sha)} onChange={e => setSelectedPosts(e.target.checked ? [...selectedPosts, post.sha] : selectedPosts.filter(s => s !== post.sha))} /></td>
                                             <td className="py-4 px-4">
@@ -324,7 +330,7 @@ export default function PostsManager() {
                                                         <Edit3 className="w-4 h-4" aria-hidden="true" />
                                                     </button>
                                                     <a
-                                                        href={`/admin/posts/edit?file=${encodeURIComponent(post.path)}`}
+                                                        href={`/admin/posts/edit?file=${encodeURIComponent(`src/content/blog/${post.slug}.md`)}`}
                                                         aria-label={`Editar artigo completo: ${post.title}`}
                                                         title="Editar completo"
                                                         className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-ink-faint hover:text-ink-muted hover:bg-elev rounded transition-colors"
@@ -332,7 +338,7 @@ export default function PostsManager() {
                                                         <FileText className="w-4 h-4" aria-hidden="true" />
                                                     </a>
                                                     <button
-                                                        onClick={() => handleDelete(post.path, post.sha, post.title)}
+                                                        onClick={() => handleDelete(post.slug, post.sha, post.title)}
                                                         aria-label={`Excluir artigo: ${post.title}`}
                                                         title="Excluir"
                                                         className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-ink-faint hover:text-red-600 hover:bg-red-50 rounded transition-colors"

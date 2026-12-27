@@ -1,0 +1,15 @@
+---
+export const prerender = false;
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import OpportunityRadar from '../../components/admin/OpportunityRadar';
+---
+<AdminLayout title="Radar de Oportunidades" activeSection="opportunities">
+  <div class="mb-6">
+    <h1 class="text-2xl font-bold text-ink">Radar de Oportunidades</h1>
+    <p class="text-ink-muted mt-1">Descubra pautas, palavras-chave e ideias de produtos para seu conteúdo.</p>
+  </div>
+  <div class="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+    <strong>Transparência:</strong> as notas são estimativas editoriais geradas por IA. Não representam volume de busca, dificuldade SEO ou dados reais do Google.
+  </div>
+  <OpportunityRadar client:load />
+</AdminLayout>

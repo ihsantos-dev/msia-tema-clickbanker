@@ -5,9 +5,27 @@ import { readData } from '../lib/readData';
 import { colorForCategory, CATEGORY_ORDER } from '../lib/categoryColors';
 
 const siteConfig = readData('siteConfig.json');
-const homeData = readData('home.json', {}) as any;
-
-const allPosts = await getCollection('blog');
+const runtimeEnv = (Astro.locals as any).runtime?.env ?? {};
+let homeData: any = readData('home.json', {});
+if (runtimeEnv.DB) {
+  try {
+    const row = await runtimeEnv.DB.prepare("SELECT setting_json FROM app_settings WHERE setting_key='home'").first();
+    if (row?.setting_json) homeData = JSON.parse(row.setting_json);
+  } catch { /* Mantém a configuração estática até a migração D1 estar aplicada. */ }
+}
+const legacyPosts = await getCollection('blog', ({ data }) => data.draft !== true);
+let storedPosts: any[] = [];
+if (runtimeEnv.DB) {
+  try {
+    const result = await runtimeEnv.DB.prepare("SELECT slug,title,description,pub_date,hero_image,category,author FROM blog_posts WHERE draft=0 ORDER BY pub_date DESC LIMIT 500").all();
+    storedPosts = (result.results || []).map((row: any) => ({
+      slug: row.slug, id: row.slug,
+      data: { title: row.title, description: row.description, pubDate: new Date(row.pub_date), heroImage: row.hero_image, category: row.category, author: row.author },
+    }));
+  } catch { /* D1 migrations may not have been applied yet; keep legacy content available. */ }
+}
+const storedSlugs = new Set(storedPosts.map(post => post.slug));
+const allPosts: any[] = [...storedPosts, ...legacyPosts.filter((post: any) => !storedSlugs.has(post.slug ?? post.id))];
 
 // Ordena por CATEGORY_ORDER (Comece aqui → Configuração → ...) ao invés de data
 // pra garantir que o scaffold tem ordem narrativa, não cronológica

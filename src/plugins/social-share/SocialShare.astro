@@ -6,6 +6,7 @@
  * Lê configurações de pluginsConfig.socialShare.
  */
 import { readData } from '../../lib/readData';
+import { readRuntimeSetting } from '../../lib/runtimeSettings';
 
 interface Props {
   title?: string;
@@ -15,7 +16,8 @@ interface Props {
 const { title = '', context = 'post-bottom' } = Astro.props;
 
 const pluginsConfig = readData('pluginsConfig.json', {}) as any;
-const shareConfig = pluginsConfig?.socialShare;
+const pluginSettings = await readRuntimeSetting(Astro.locals, 'pluginSettings', { socialShare: pluginsConfig.socialShare || {} });
+const shareConfig = pluginSettings?.socialShare;
 const enabled = shareConfig?.enabled !== false;
 const style = shareConfig?.style || 'icon';
 const sectionTitle: string = shareConfig?.sectionTitle || 'Compartilhe nas redes sociais';
