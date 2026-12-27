@@ -6,7 +6,7 @@ Scaffold de afiliado ClickBank baseado em MSIA: Astro 7, painel administrativo, 
 
 O projeto está em migração do Vercel para Cloudflare Workers. Consulte [CLOUDFLARE_MIGRATION.md](./CLOUDFLARE_MIGRATION.md) para a arquitetura, os módulos migrados, o inventário legado e as regras de segurança. Para preparar uma publicação sem executar operações remotas, siga também o [checklist de pré-produção](./CLOUDFLARE_PRODUCTION_PREFLIGHT.md).
 
-**Importante:** a migração ainda não está concluída nem liberada para produção. A atualização Astro 7 + Cloudflare CLI está isolada no PR #6, em rascunho. Não configure tráfego de produção até concluir a revisão de todos os módulos, provisionar os recursos Cloudflare e executar testes de integração no Worker real.
+**Estado atual:** a migração de código Astro 7 + Cloudflare CLI foi integrada à `main` pelo PR #7 em 27/12/2026. Isso não significa que o Worker esteja publicado ou liberado para produção. Antes do deploy, confirme conta/Worker Cloudflare, D1 e backup, migrations, secrets, cotas Workers AI, mídia e testes funcionais. Siga `CLOUDFLARE_PRODUCTION_PREFLIGHT.md`.
 
 ## Stack
 
