@@ -3,6 +3,7 @@ import { handle } from '@astrojs/cloudflare/handler';
 type Env = {
   SITE_URL?: string;
   CRON_SECRET?: string;
+  ENABLE_EMAIL_SEQUENCES?: string;
   DB: D1Database;
   AI: Ai;
   ASSETS: Fetcher;
@@ -33,6 +34,8 @@ export default {
   },
 
   scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
+    // Não executa o processamento automático sem opt-in explícito.
+    if (env.ENABLE_EMAIL_SEQUENCES !== 'true') return;
     ctx.waitUntil((async () => {
       const baseUrl = getCronBaseUrl(env);
       const response = await handle(

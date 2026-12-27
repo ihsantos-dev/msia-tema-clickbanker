@@ -49,6 +49,12 @@ export const GET: APIRoute = async ({ request, locals }) => {
     return json({ success: false, message: 'Não autorizado.' }, 401);
   }
 
+  // Fail-closed: a sequência automática só pode enviar quando houver opt-in
+  // explícito no ambiente do Worker. Ausência da variável significa desativado.
+  if (env.ENABLE_EMAIL_SEQUENCES !== 'true') {
+    return json({ processed: 0, sent: 0, failed: 0, reason: 'email_sequences_disabled' });
+  }
+
   const db = env.DB as D1 | undefined;
   if (!db) return json({ success: false, message: 'Banco D1 indisponível.' }, 503);
 
