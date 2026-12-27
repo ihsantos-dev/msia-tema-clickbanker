@@ -5,12 +5,13 @@ const statusLabel:Record<string,string>={new:'Nova',reviewing:'Em análise',used
 const intentLabel:Record<string,string>={informational:'Informacional',commercial:'Comercial',transactional:'Transacional',navigational:'Navegacional'};
 export default function OpportunityRadar(){
  const [niche,setNiche]=useState('');const [context,setContext]=useState('');const [items,setItems]=useState<Item[]>([]);
- const [loading,setLoading]=useState(false);const [busy,setBusy]=useState('');const [error,setError]=useState('');const [notice,setNotice]=useState('');
+ const [loading,setLoading]=useState(false);const [busy,setBusy]=useState('');const [error,setError]=useState('');const [notice,setNotice]=useState('');const [sourceNotice,setSourceNotice]=useState('');
  const request=useCallback(async(method:string,body?:unknown)=>{
   const response=await fetch('/api/admin/opportunities',{method,headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
   const data=await response.json();if(!response.ok)throw new Error(data.error||'Não foi possível concluir a operação.');return data;
  },[]);
  useEffect(()=>{request('GET').then(d=>setItems(d.opportunities||[])).catch(e=>setError(e.message));},[request]);
+ useEffect(()=>{const params=new URLSearchParams(window.location.search);const trend=params.get('niche');const region=params.get('region');if(trend){setNiche(trend.slice(0,180));setContext(`Assunto identificado no Google Trends (${region||'região não informada'}). Investigue necessidades relacionadas, possíveis categorias de produtos e intenção comercial. Trate o assunto como sinal inicial, não como prova de vendas ou procura por um produto específico.`);setSourceNotice(`Você selecionou “${trend.slice(0,120)}” no Radar de tendências. O assunto é um sinal inicial; as ideias geradas ainda precisam de validação em catálogos e fontes independentes.`);}},[]);
  const generate=async(e:React.FormEvent)=>{e.preventDefault();setLoading(true);setError('');setNotice('');try{const d=await request('POST',{niche,context});setItems(d.opportunities);setNotice(d.created+' oportunidades adicionadas ao Radar.');}catch(e:any){setError(e.message);}finally{setLoading(false);}};
  const update=async(item:Item,status:Item['status'])=>{setBusy(item.id);setError('');try{const d=await request('PATCH',{id:item.id,status});setItems(d.opportunities);}catch(e:any){setError(e.message);}finally{setBusy('');}};
  const remove=async(item:Item)=>{if(!window.confirm('Remover esta oportunidade do Radar?'))return;setBusy(item.id);try{const d=await request('DELETE',{id:item.id});setItems(d.opportunities);}catch(e:any){setError(e.message);}finally{setBusy('');}};
@@ -39,7 +40,8 @@ export default function OpportunityRadar(){
  return <div className="space-y-6">
   <form onSubmit={generate} className="rounded-xl border border-border bg-surface p-5 space-y-4">
    <div className="flex items-center gap-2"><Radar className="w-5 h-5 text-primary"/><h2 className="font-semibold text-ink">Encontrar oportunidades</h2></div>
-   <label className="block text-sm font-medium text-ink">Nicho ou assunto
+   {sourceNotice&&<div role="status" className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">{sourceNotice}</div>}
+  <label className="block text-sm font-medium text-ink">Nicho ou assunto
     <input value={niche} onChange={e=>setNiche(e.target.value)} maxLength={180} required minLength={3} placeholder="Ex.: cafeteiras para pequenos apartamentos" className="mt-1 w-full rounded-lg border border-border bg-white px-3 py-2.5 text-sm"/>
    </label>
    <label className="block text-sm font-medium text-ink">Contexto (opcional)
