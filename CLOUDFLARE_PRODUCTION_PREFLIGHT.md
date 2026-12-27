@@ -21,7 +21,7 @@ Os workflows de validação executam testes, build e `cf deploy --dry-run --preb
 
 ## Workflow de publicação manual protegido
 
-O workflow `.github/workflows/cloudflare-deploy.yml` publica somente quando iniciado manualmente em GitHub Actions e quando o operador marca a confirmação de pré-requisitos. Ele exige os GitHub Actions secrets `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`, executa build e dry-run antes de `cf deploy --prebuilt`. O workflow **não aplica migrations D1** e não cria os secrets de runtime do Worker.
+O workflow `.github/workflows/cloudflare-deploy.yml` publica somente quando iniciado manualmente a partir da branch `main`, dentro do GitHub Environment `production`, e quando o operador marca a confirmação de pré-requisitos. A etapa de checkout fixa o código publicado na própria `main`, impedindo selecionar uma branch de trabalho para produção. Ele exige os GitHub Actions secrets `CLOUDFLARE_API_TOKEN` e `CLOUDFLARE_ACCOUNT_ID`, executa build e dry-run antes de `cf deploy --prebuilt`. O workflow **não aplica migrations D1** e não cria os secrets de runtime do Worker.
 
 Antes de habilitar o workflow:
 1. Criar um API Token Cloudflare restrito à conta e permissões mínimas necessárias para publicar Workers e acessar o D1 conforme o CLI exigir.
