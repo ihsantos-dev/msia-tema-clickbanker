@@ -1,8 +1,8 @@
 # Migração para Cloudflare Workers — ClickBanker
 
-Este documento descreve a arquitetura em desenvolvimento. A migração Astro 7/Cloudflare CLI está isolada no PR #6, baseado no PR #4. Nenhuma alteração foi publicada no Worker remoto.
+Este documento descreve a arquitetura integrada à branch `main` pelo PR #7 em 27/12/2026. O merge concluiu a integração de código, mas não publicou o Worker nem aplicou migrations remotas.
 
-## Arquitetura proposta no PR #6
+## Arquitetura integrada à main
 
 - **Astro 7.5.x + @astrojs/cloudflare 15:** SSR em Cloudflare Workers. O adapter 15 exige Astro 7.4 ou superior.
 - **Cloudflare CLI (`cf`):** configuração tipada em `cloudflare.config.ts`, build, desenvolvimento, D1 e validação de deploy. O `cf` 1.0 é GA desde 8 de dezembro de 2026; o projeto usa `cf` 1.4.x.
@@ -59,7 +59,7 @@ O workflow **Validate Astro 7 and Cloudflare CLI** executa, com permissões `con
 6. Teste do sanitizador no runtime Workers.
 7. `cf build` e `cf deploy --dry-run --prebuilt`, sem upload.
 
-O CI passou no run [52018971601](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52018971601), após a atualização das Actions para versões compatíveis com Node 24. A aprovação do CI não substitui testes funcionais no Worker real. O PR #6 permanece em rascunho até a revisão integral.
+A validação do HEAD integrado `a267cc33a6a018abc270c94dc7a72d39839b7abc` passou nos runs [52093098767](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52093098767) e [52093098782](https://github.com/ihsantos-dev/msia-tema-clickbanker/actions/runs/52093098782). O PR #7 foi mesclado à `main` no commit `354e6bf3b20f2899a31dbd7355623f41c658bf30`. A aprovação do CI não substitui testes funcionais no Worker real.
 
 ## Estado da infraestrutura
 
