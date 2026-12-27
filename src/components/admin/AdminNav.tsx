@@ -133,6 +133,12 @@ export default function AdminNav({ activeSection = '', extraItems = [] }: AdminN
                             active={activeSection === 'opportunities'}
                         />
                         <SubNavLink
+                            label="Inteligência de Mercado"
+                            href="/admin/market-intelligence"
+                            icon={SearchCheck}
+                            active={activeSection === 'market-intelligence'}
+                        />
+                        <SubNavLink
                             label="Comparador inteligente"
                             href="/admin/product-comparator"
                             icon={Scale}
